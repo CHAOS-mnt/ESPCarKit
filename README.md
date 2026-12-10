@@ -44,7 +44,7 @@ ESPCarKit runs the CarPlay receiver directly on an iPad while an ESP32 board han
 |---|---|
 | iPad | iPadOS 16.4 or later |
 | ESP32 board | Original ESP32 (WROOM-32 / WROOM-32E, 4 MB flash) with Bluetooth Classic + BLE. ESP32-S3 / C3 / C6 are **not** supported |
-| iPhone | Any iPhone with wireless CarPlay, on the same Wi-Fi network as the iPad (iPhone Personal Hotspot is not supported) |
+| iPhone | Any iPhone with wireless CarPlay, connected to the same Wi-Fi network as the iPad (it must be connected to Wi-Fi and cannot host the hotspot itself) |
 
 ## Install and quick start
 
@@ -57,7 +57,7 @@ ESPCarKit runs the CarPlay receiver directly on an iPad while an ESP32 board han
 
 1. **Pair the ESP32**: on the Display tab, tap **Pair** on the ESP32 card and allow Bluetooth access. When prompted, briefly press **BOOT** on the ESP32 (a newly flashed board, or one cleared by holding BOOT for 5–15 s, accepts pairing for 5 minutes without pressing BOOT) and confirm the bridge.
 2. **Add your iPhone**: unlock the iPhone and open *Settings › Bluetooth*. In ESPCarKit, tap **Add iPhone** → **Search for iPhone** (or **Enter Address Manually**), select your iPhone, and accept the pairing prompt on the iPhone.
-3. **Enter Wi-Fi details**: on the Setup tab, enter the SSID and password of the Wi-Fi network the iPad is on (the iPhone's own Personal Hotspot cannot be used). The app only passes these to the iPhone; it does not join or create a network.
+3. **Enter Wi-Fi details**: on the Setup tab, enter the SSID and password of the Wi-Fi network the iPad is on (the iPhone running CarPlay must be connected to Wi-Fi — it cannot host the hotspot itself). The app only passes these to the iPhone; it does not join or create a network.
 4. **Connect**: tap **Connect** on the iPhone card.
 
 ## How it works

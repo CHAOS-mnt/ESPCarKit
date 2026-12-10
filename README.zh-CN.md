@@ -44,7 +44,7 @@ ESPCarKit 在 iPad 上直接运行 CarPlay 接收端，并由一块 ESP32 开发
 |---|---|
 | iPad | iPadOS 16.4 及以上 |
 | ESP32 开发板 | 原版 ESP32（WROOM-32 / WROOM-32E，4 MB Flash），必须同时带经典蓝牙和 BLE；**不支持** ESP32-S3 / C3 / C6 |
-| iPhone | 支持无线 CarPlay，与 iPad 连在同一个 Wi-Fi 下（不支持 iPhone 个人热点） |
+| iPhone | 支持无线 CarPlay，与 iPad 连在同一个 Wi-Fi 下（该 iPhone 本身必须连接 Wi-Fi，不能由它自身开热点） |
 
 ## 安装与快速上手
 
@@ -57,7 +57,7 @@ ESPCarKit 在 iPad 上直接运行 CarPlay 接收端，并由一块 ESP32 开发
 
 1. **配对 ESP32**：在「设备」页的 ESP32 卡片上点 **配对** 并允许蓝牙权限。看到提示后短按一下 ESP32 的 **BOOT** 键（全新刷好的板子，或者长按 BOOT 5–15 秒清过配对的板子，5 分钟内不用按键也能直接配），在列表里确认即可。
 2. **添加 iPhone**：解锁 iPhone 并打开 *设置 › 蓝牙*。在 App 里点 **添加 iPhone** → **搜索 iPhone**（或 **手动输入地址**），选中后在 iPhone 上确认配对。
-3. **填写 Wi-Fi**：在「设置」页填入 iPad 当前连着的 Wi-Fi 名称和密码（不支持使用 iPhone 自己开的个人热点）。App 只负责把它们转给 iPhone，自己不会加入或创建热点。
+3. **填写 Wi-Fi**：在「设置」页填入 iPad 当前连着的 Wi-Fi 名称和密码（要连接 CarPlay 的 iPhone 本身必须连在 Wi-Fi 下，不能由它自己开热点）。App 只负责把它们转给 iPhone，自己不会加入或创建热点。
 4. **发起连接**：点 iPhone 卡片上的 **连接**。
 
 ## 工作原理
