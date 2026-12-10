@@ -42,11 +42,12 @@ import WirelessCarPlay   // ESPCarKit: FastRefitMachine (Fit to Window's fast pa
 //
 // ESPCarKit, picture options (2026-12-09; docs/IOS_ARCHITECTURE.md §9b): a "Picture" group — resolution (long
 // side), aspect ratio (adaptive / fixed), frame rate and video codec — stored as one value (`PictureSettings`),
-// applied at the next Connect by `configureDisplay`, locked while a session runs. The default is 1920, adaptive, 60 fps,
-// H.265 (2026-12-10; `PictureSettings.standard`); the baseline 1280, adaptive, 30 fps, H.264 gives exactly upstream's
-// picture sizes and display entry when the window fills the screen. Adaptive follows the app's
-// window (`pictureAreaSize`), so the window's shape decides landscape or portrait too; only the fixed ratios decide it
-// themselves (9:16 and 3:4 are portrait), and the "Picture:" line follows window resizes and rotations (`viewDidLayoutSubviews`).
+// applied at the next Connect by `configureDisplay`, locked while a session runs. The default is 1920, adaptive,
+// 60 fps, H.265 (2026-12-10; `PictureSettings.standard`); the baseline 1280, adaptive, 30 fps, H.264 gives exactly
+// upstream's picture sizes and display entry when the window fills the screen. Adaptive follows the app's window (on
+// an iPhone its safe area, 2026-12-11; `pictureAreaSize`), so the window's shape decides landscape or portrait too;
+// only the fixed ratios decide it themselves (9:16 and 3:4 are portrait), and the "Picture:" line follows window
+// resizes, rotations and safe-area changes (`viewDidLayoutSubviews`, `viewSafeAreaInsetsDidChange`).
 //
 // ESPCarKit, Fit to Window (2026-12-09; docs/IOS_ARCHITECTURE.md §9b.6): when the window's
 // current shape would give another Adaptive picture size than the running session negotiated, the full-screen menu
@@ -320,13 +321,19 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
 
     /// ESPCarKit: the area the full-screen picture will fill, whose shape Adaptive follows (it followed
     /// the screen before, so a resized iPadOS 26 window still got the screen's shape). This controller is the window's
-    /// root and its view fills the window; the full-screen controller's view and the surface are pinned to this view's
-    /// edges, not to its safe area (the picture is drawn under the status bar / home indicator), so the area is
-    /// `view.bounds` itself, safe-area insets included. Full screen, it is the screen's bounds (same ratio as before).
-    /// Not an iPad: 1280 × 720 (the former fixed 720 / 1280, landscape).
+    /// root and its view fills the window; the full-screen controller's view is pinned to this view's edges, so the
+    /// two have the same bounds and safe area.
+    /// - iPad: the surface is pinned to the view's edges too (the picture is drawn under the status bar / home
+    ///   indicator), so the area is `view.bounds` itself, safe-area insets included. Full screen, it is the screen's
+    ///   bounds (same ratio as before).
+    /// - Any other device (ESPCarKit, 2026-12-11): the surface is pinned to the safe area
+    ///   (`FullscreenSessionViewController.pictureFillsSafeAreaOnly`), so the area is `view.bounds` without
+    ///   `safeAreaInsets`. On a Face ID iPhone the sensor housing and the rounded corners sit on the screen edges where
+    ///   CarPlay draws its dock / status bar and touch targets, and the bottom edge is the home gesture area; outside
+    ///   the safe area the full-screen view's black background shows.
     private var pictureAreaSize: CGSize {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return CGSize(width: 1280, height: 720) }
-        return view.bounds.size
+        guard FullscreenSessionViewController.pictureFillsSafeAreaOnly else { return view.bounds.size }
+        return view.bounds.inset(by: view.safeAreaInsets).size
     }
     /// ESPCarKit: the picture size for the current Setup choices and window (the long side was fixed at 1280 and
     /// the aspect always followed the screen; `PictureSettings.baseline` in a full-screen window gives exactly that,
@@ -337,16 +344,24 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
         return PictureSizing.size(longSide: entries.picture.longSide, aspect: entries.picture.aspect,
                                   windowWidth: Double(area.width), windowHeight: Double(area.height))
     }
-    /// ESPCarKit: the window size the Setup tab's "Picture:" line was last computed for.
+    /// ESPCarKit: the picture area (`pictureAreaSize`) the Setup tab's "Picture:" line was last computed for.
     private var pictureSummaryAreaSize: CGSize = .zero
-    /// ESPCarKit: window resized (iPadOS 26 windows, Split View, Stage Manager) or rotated: refresh the "Picture:"
-    /// line so it shows what the next Connect negotiates. Only when the size changed; the Setup tab only reconfigures
-    /// one list row, on the next main-queue turn and only when its text changed, so this cannot loop. A running session keeps its negotiated size (the surface letterboxes and maps touches
+    /// ESPCarKit: window resized (iPadOS 26 windows, Split View, Stage Manager), rotated or its safe area changed:
+    /// refresh the "Picture:" line so it shows what the next Connect negotiates. Only when the picture area changed;
+    /// the Setup tab only reconfigures one list row, on the next main-queue turn and only when its text changed, so
+    /// this cannot loop. A running session keeps its negotiated size (the surface letterboxes and maps touches
     /// through the aspect-fit rect of its current bounds, `H264Surface.send`); its full-screen menu then offers Fit to
     /// Window (`fitToWindowSize()`, evaluated when the menu opens).
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !running, view.bounds.size != pictureSummaryAreaSize else { return }
+        refreshPictureSummaryIfAreaChanged()
+    }
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        refreshPictureSummaryIfAreaChanged()
+    }
+    private func refreshPictureSummaryIfAreaChanged() {
+        guard !running, pictureAreaSize != pictureSummaryAreaSize else { return }
         refreshPictureSummary()
     }
     private func configureDisplay(_ config: inout ReceiverConfiguration) {
@@ -361,7 +376,7 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
 
     /// Recomputes the Setup tab's Picture: line for the current window.
     private func refreshPictureSummary() {
-        pictureSummaryAreaSize = view.bounds.size
+        pictureSummaryAreaSize = pictureAreaSize
         setup.refreshPictureSummary()
     }
 
@@ -400,8 +415,9 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
     // aspect-fit (letterboxed) and maps touches through the aspect-fit rect of its current bounds (`H264Surface.send`).
     // On the device the lock was released whenever the full-screen menu (`UIMenu`) opened — the scene rotated to the
     // physical orientation at once — and it did not re-engage in the other orientation.
-    /// ESPCarKit: the former full-screen container, now `FullscreenSessionViewController` (same surface, pinned to
-    /// all edges over this view; same status bar / home indicator handling; no orientation handling, see above).
+    /// ESPCarKit: the former full-screen container, now `FullscreenSessionViewController` (same surface over this
+    /// view — its edges on an iPad, its safe area elsewhere, `FullscreenSessionViewController.pictureFillsSafeAreaOnly`;
+    /// same status bar / home indicator handling; no orientation handling, see above).
     /// One controller per session: `fullscreen` is set before the controller's view is built, so a call from anything
     /// below (the guard) returns at once; within a running session later sessions' frames go to the same picture
     /// (`displayedVideo` stays set), and after `stop()` (`hideFullscreen` takes the surface back) the next session's
@@ -505,7 +521,7 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
             return
         }
         let area = pictureAreaSize
-        log("Fit to Window: picture \(negotiated) → \(fitted) (window \(Int(area.width)) × \(Int(area.height)) pt); "
+        log("Fit to Window: picture \(negotiated) → \(fitted) (picture area \(Int(area.width)) × \(Int(area.height)) pt); "
             + "fast path: ending only the AirPlay session and inviting the iPhone again over the kept Bluetooth link")
         startFastRefit(phoneID: id)
     }

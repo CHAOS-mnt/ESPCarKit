@@ -731,7 +731,7 @@ App 层的 `AccessoryIdentityAuthenticator` 把它接到 `AccessoryIdentity`（`
 | `BridgeDetailViewController.swift` | ESP32 详情页（`.detail`）与 Pair ESP32 页（`.pairing`），结构与取舍见 §9「ESP32 详情页」。配对进行中不能下滑关闭（下滑时询问是否停止配对）；离开页面时只取消仍在进行的桥配对（`viewDidDisappear`，取消了的下滑手势不取消）。**有意不提供**手动开关配对模式的开关（开着的配对模式让范围内任何设备都能绑定） |
 | `BridgeDebugDetailViewControllers.swift` | `BridgeDiagnosticsViewController`（Diagnostics 页）与 `BridgeLogViewController`（日志查看页） |
 | `BridgeStatusPresentation.swift` | 把 `WirelessBridgeStatus` 映射成 `BridgeDetailLogic` 的输入 |
-| `FullscreenSessionViewController.swift` | 全屏：重新承载同一个 `H264Surface`（四边贴齐），作为子控制器加在 `ReceiverViewController` 视图的最上层（盖住页签栏）。菜单按钮（第 5、10 条）→ `UIMenu`：Show Statistics（开关）、Fit to Window（仅在窗口形状与当前画面不符时）、Disconnect。统计面板（第 6 条）每秒更新。Fit to Window 快速路径等新画面时的等待遮罩（调暗 + 转圈，`viewDidLoad` 里连同约束一起建好，只切换显隐；§9b.6） |
+| `FullscreenSessionViewController.swift` | 全屏：重新承载同一个 `H264Surface`（iPad 上四边贴齐，iPhone 上贴安全区；§9b.2），作为子控制器加在 `ReceiverViewController` 视图的最上层（盖住页签栏）。菜单按钮（第 5、10 条）→ `UIMenu`：Show Statistics（开关）、Fit to Window（仅在窗口形状与当前画面不符时）、Disconnect。统计面板（第 6 条）每秒更新。Fit to Window 快速路径等新画面时的等待遮罩（调暗 + 转圈，`viewDidLoad` 里连同约束一起建好，只切换显隐；§9b.6） |
 | `FloatingMenuButton.swift` | 可拖动的全屏菜单按钮 `FloatingMenuButton` 与菜单宿主 `MenuHostButton`（第 10 条） |
 | `SparklineView.swift` | 统计面板 Bandwidth 行下的 60 s 视频码率趋势（数据来自 `BandwidthHistory`） |
 | `SetupViewController.swift` | Setup 页（见下「Setup 与 Activity」）：分组列表、Setup 控件及其存取、锁定状态、`reveal(_:problem:)`、`saveForConnect`、`entries` |
@@ -819,10 +819,13 @@ Video Codec（H.264 / H.265 (HEVC)），都是弹出按钮行；区里最后一�
 改任一 Picture 选项都清除「画面被拒」说明（§9b.7）。
 
 **Adaptive 跟随 App 的窗口。**
-iPadOS 26 的窗口可以缩放，所以 Adaptive 取全屏画面实际占用的区域（`ReceiverViewController.pictureAreaSize`）：`ReceiverViewController` 是窗口的根，全屏控制器的视图和 `H264Surface`
-都钉在它的视图四边（不是安全区，画面画在状态栏 / Home 指示条下面），所以取的就是 `view.bounds` 本身，单位 pt，只用其形状。
-窗口的形状同时决定方向：高大于宽 → 竖向画面；正方形算横向。非 iPad 是固定的 1280 × 720 横向。
-未在会话中时，「Picture:」结果行随窗口缩放 / 旋转更新（`viewDidLayoutSubviews`，只在 `view.bounds.size` 变化时重算），显示下一次 Connect 会协商的尺寸。
+iPadOS 26 的窗口可以缩放，所以 Adaptive 取全屏画面实际占用的区域（`ReceiverViewController.pictureAreaSize`）：`ReceiverViewController` 是窗口的根，全屏控制器的视图钉在它的视图四边，两者的 bounds 和安全区相同。
+iPad 上 `H264Surface` 也钉在视图四边（不是安全区，画面画在状态栏 / Home 指示条下面），所以取的就是 `view.bounds` 本身，单位 pt，只用其形状。
+非 iPad（iPhone，`FullscreenSessionViewController.pictureFillsSafeAreaOnly`）上画面区域是安全区（`view.bounds` 去掉 `safeAreaInsets`），全屏时 `H264Surface` 也钉在安全区内，所以协商的尺寸与实际显示画面的矩形一致。
+理由：Face ID iPhone 的传感器外壳（灵动岛 / 刘海）和显示屏圆角压在屏幕边缘，而 CarPlay 的程序坞、状态栏和触控目标正好画在这些边上，底边又是系统的回主屏手势区；安全区以外显示全屏视图的黑底（等待遮罩仍盖满整个视图）。
+已知后果：带 Home 键的 iPhone 竖持时，全屏之外的安全区包含 20 pt 的状态栏，而全屏隐藏状态栏，所以协商出的画面比全屏的安全区略矮（上下有细黑边），全屏菜单会提供 Fit to Window（快速路径在全屏中重新协商，能消除这一差；回退的完整重连（§9b.6）回到非全屏状态再 Connect，差仍在）；Face ID iPhone 的顶部内距两种状态下相同，没有这个问题。
+窗口的形状同时决定方向：高大于宽 → 竖向画面；正方形算横向。
+未在会话中时，「Picture:」结果行随画面区域变化（窗口缩放、旋转、安全区变化）更新（`viewDidLayoutSubviews`、`viewSafeAreaInsetsDidChange`，只在画面区域变化时重算），显示下一次 Connect 会协商的尺寸。
 会话中尺寸不变（Connect 时由 `configureDisplay` 定下）：窗口缩放或旋转时画面保持 aspect-fit 留黑边，触控按 §9b.1 换算，不自动重连；需要时由用户在全屏菜单选 Fit to Window（§9b.6）。
 
 **竖向画面用宽高比表示。** `PictureAspect` 依次是 Adaptive、16:9、4:3、8:3、9:16、3:4（菜单标题 "Adaptive (fill this window)" / "Fixed 16:9" … "Fixed 3:4"，8:3 带 "(ultra-wide)"）；
@@ -831,7 +834,7 @@ iPadOS 26 的窗口可以缩放，所以 Adaptive 取全屏画面实际占用的
 
 尺寸由纯函数 `PictureSizing.size(longSide:aspect:windowWidth:windowHeight:)` 计算（UIKit 无关，`PictureSettingsTests`）：
 
-- 比例：Adaptive 用窗口的 短边/长边（窗口占满屏幕时就是屏幕的比例），方向由窗口形状决定；窗口尺寸不可用（0、负数、非有限）时退回 720/1280 横向（`fallbackShortOverLong`）。
+- 比例：Adaptive 用画面区域（`pictureAreaSize`，见上）的 短边/长边（iPad 上窗口占满屏幕时就是屏幕的比例），方向由窗口形状决定；窗口尺寸不可用（0、负数、非有限）时退回 720/1280 横向（`fallbackShortOverLong`）。
   固定比例忽略窗口、方向由 `aspect.isPortrait` 决定。竖向时长边是高。
 - 长边：按选项取值，钳到 640…3840，向下取整到 16；短边 = 长边 × 比例，**四舍五入到 16 的倍数**，且不小于 320（800 + 8:3 → 800 × 320）。
 - 画面必须放进 **3840 × 2160 的框**（见下面「上限」）：短边超过 2160 时长边每次减 16 重算，即取短边不超过 2160 的最大长边。
@@ -1241,9 +1244,10 @@ H.264 下会话挂着却没有画面。这两种情形被认作「手机拒绝�
 33. 邀请无回应提示（§9a）在控制连接到达后是否消失，未在真机上确认。
 34. Setup 与 Activity 页未在真机上逐项检查。
 35. 界面语言（§9c）：系统「设置」里是否出现语言项、系统改语言后是否重启 App、zh-Hant 用户的系统文字落到哪种本地化，都未在真机上确认；中文译文未在真机上逐项查看。
+36. 在 iPhone 上作为接收端运行（安全区内的画面区域与 Fit to Window、窄屏下各页的布局、界面文字里写的「iPad」）从未在真机上运行。
 
 **工具与签名**
 
-36. **Apple-only 单元测试**（依赖 CryptoKit / Security）在 Linux 被 `#if canImport` 编译掉，目前**没有任何地方运行它们**。
-37. `xtool launch` 在 iPadOS 26 上不可用（`DebugserverClient.Error.unknown`），装完需手动点开 App。
-38. 免费签名的 profile 7 天过期，需要每周重新部署。
+37. **Apple-only 单元测试**（依赖 CryptoKit / Security）在 Linux 被 `#if canImport` 编译掉，目前**没有任何地方运行它们**。
+38. `xtool launch` 在 iPadOS 26 上不可用（`DebugserverClient.Error.unknown`），装完需手动点开 App。
+39. 免费签名的 profile 7 天过期，需要每周重新部署。

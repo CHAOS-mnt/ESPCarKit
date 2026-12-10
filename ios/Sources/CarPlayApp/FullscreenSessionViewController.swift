@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ESPCarKit addition (not from upstream TDS Car Kit).
 //
-// The full-screen CarPlay picture. It only re-hosts the existing `H264Surface` (same view, pinned to all four edges as
-// in the former full-screen container of ReceiverViewController; sizing, `.resizeAspect`, touch mapping and the
-// "Reconnecting to iPhone…" overlay stay inside the surface and are unchanged). ReceiverViewController (the window's
-// root) adds this controller's view over its own view, so its hidden status bar and home indicator rules apply as
-// before. The orientation is not held: the interface follows the device, the surface letterboxes the
-// picture and maps touches from its current bounds, and the button and panel below are laid out against the safe area,
-// so they follow a rotation.
+// The full-screen CarPlay picture. It only re-hosts the existing `H264Surface` (same view; sizing, `.resizeAspect`,
+// touch mapping and the "Reconnecting to iPhone…" overlay stay inside the surface and are unchanged). The surface is
+// pinned to all four edges of the view on an iPad, and to the view's safe area elsewhere (`pictureFillsSafeAreaOnly`);
+// the waiting overlay always covers the whole view. ReceiverViewController (the window's root) adds this controller's
+// view over its own view, so its hidden status bar and home indicator rules apply as before. The orientation is not
+// held: the interface follows the device, the surface letterboxes the picture and maps touches from its current
+// bounds, and the button and panel below are laid out against the safe area, so they follow a rotation.
 //
 // Chrome (Liquid Glass on iOS 26, a dark material before; see `Glass`):
 // - a menu button, inside the safe area, always shown at full strength (never dimmed
@@ -58,6 +58,13 @@ struct SessionStatisticsSnapshot {
 }
 
 final class FullscreenSessionViewController: UIViewController {
+    /// Whether the picture (and the size negotiated for it) is limited to the safe area. True on every device but an
+    /// iPad: on a Face ID iPhone the sensor housing (Dynamic Island / notch) and the rounded display corners sit on the
+    /// screen edges where CarPlay draws its dock / status bar and touch targets, and the bottom edge is the system's
+    /// home gesture area; outside the safe area the view's black background shows. An iPad's picture fills the whole
+    /// view. `ReceiverViewController.pictureAreaSize` reads this too, so the negotiated size matches the rect shown.
+    static var pictureFillsSafeAreaOnly: Bool { UIDevice.current.userInterfaceIdiom != .pad }
+
     var onDisconnect: (() -> Void)?
     var statisticsProvider: (() -> SessionStatisticsSnapshot)?
     /// "Fit to Window": asked when the menu opens (true: the item is shown); `onFitToWindow` when it is chosen.
@@ -151,12 +158,22 @@ final class FullscreenSessionViewController: UIViewController {
             addSubviews([surface, waitingOverlay, statsPanel, menuButton])
             setUpFixedMenuButton()
         }
-        NSLayoutConstraint.activate([
-            surface.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            surface.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            surface.topAnchor.constraint(equalTo: view.topAnchor),
-            surface.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        if Self.pictureFillsSafeAreaOnly {
+            let safe = view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                surface.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+                surface.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+                surface.topAnchor.constraint(equalTo: safe.topAnchor),
+                surface.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            ])
+        } else {
+            NSLayoutConstraint.activate([
+                surface.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                surface.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                surface.topAnchor.constraint(equalTo: view.topAnchor),
+                surface.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
         setUpWaitingOverlay()
         setUpStatisticsPanel()
     }

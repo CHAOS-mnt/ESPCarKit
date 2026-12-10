@@ -517,7 +517,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
         sections.append((.wifi, wifi))
         var pictureItems: [Item] = [.resolution]
         if isPictureProblem { pictureItems.append(.problem) }   // the iPhone refused the picture: right under Resolution
-        // All six ratios are offered on every device (the app is only installed on iPads).
+        // All six ratios are offered on every device (iPad and iPhone alike).
         pictureItems.append(.aspect)
         pictureItems += [.frameRate, .codec, .pictureSummary]
         sections.append((.picture, pictureItems))
