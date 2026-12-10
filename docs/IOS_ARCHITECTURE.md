@@ -706,7 +706,10 @@ App 层的 `AccessoryIdentityAuthenticator` 把它接到 `AccessoryIdentity`（`
 
 - **日志限流**（`ChattyLogFilter` / `LogRateLimiter`，纯逻辑，WirelessCarPlay 包）：未处理的 iAP2 更新消息和嘈杂的接收端行，前 3 条原样写入，之后每 30 s 写一条汇总；找不到桥的重连循环行每 5 分钟汇总一次；握手消息、含 error / failed / rejected / timeout 等词的行从不限流。多路音频的 `Audio health (main|alt|aux)` 行各自采样，问题计数变化的行总是写入。
 - **会话开始抓取**：每个引导开始时（新 RFCOMM 会话，`markBootstrapStart`）保存其前 20 行上下文和之后的 400 行（滚动 3 份）；另有 1 份「钉住」的抓取，对应最终带来 AirPlay 的那次引导（StartSession 发出后记为候选，RTSP 控制连接到达时钉住），导出时排在最前。
-- **自动导出**：AirPlay 控制连接建立时和接收端停止时，把导出内容（`exportText()`：钉住的抓取、滚动抓取、环形日志）写到 `Documents/Logs/espcarkit-latest.log`（USB 文件共享可取）。
+- **版本**：App 启动时（`AppDelegate`，界面语言之前）诊断日志的第一行是 `[APP] ESPCarKit 0.1.1 (57, abc1234) launched`；导出内容的第一行是
+  `ESPCarKit 0.1.1 (57, abc1234) diagnostic log, exported <ISO 8601 时间>`，所以启动行滚出环形日志后导出仍带版本。
+  版本字符串来自 `BundleVersion.display`（`DeviceModel/AppVersion.swift`；三个值的来源和 `-dirty` / `unknown` 的含义见 `IOS_DEVELOPMENT.md`「版本号」）。
+- **自动导出**：AirPlay 控制连接建立时和接收端停止时，把导出内容（`exportText()`：版本抬头、钉住的抓取、滚动抓取、环形日志）写到 `Documents/Logs/espcarkit-latest.log`（USB 文件共享可取）。
 - **日志导出**：ESP32 页 Diagnostics 的 Export Log… 与日志查看页的分享按钮经 `BridgeLogExport` 把同样的 `exportText()` 写入 `tmp/ESPCarKit-log-yyyyMMdd-HHmmss.txt`，用 `UIActivityViewController` 分享。Activity 页的 Copy All / Share… 只取本页保留的行。
 - **每个媒体会话的平均带宽**：每个媒体会话（`CarPlayMediaSession.ownBytes`）另有一份字节计数（口径与统计面板的 Bandwidth 行相同，§9a 第 6 条），会话被拆时（会话级 TEARDOWN、控制连接关闭、接收端停止；每个会话一次，没有 RECORD 或不足 1 s 不记）记一行
   `bandwidth: video avg X.X Mbit/s, audio avg Y kbit/s over Z s`（`NativeReceiver.logBandwidth`）：分母是自它第一次 RECORD 起到 min(被拆掉的时刻, 最后一次对端媒体活动) 的时长，
@@ -735,7 +738,7 @@ App 层的 `AccessoryIdentityAuthenticator` 把它接到 `AccessoryIdentity`（`
 | `ActivityViewController.swift` | Activity 页：`ActivityLogSource` 协议（`DiagnosticLog` 实现）、时间线列表、4 Hz 节流更新、跟随 / "Latest" 按钮、筛选 / 复制 / 分享 / 清空 / 搜索；`ActivityLogCell`、`ActivityTagLabel` |
 | `BridgeDebugComponents.swift` | 列表构件：`BridgeListRow`（内容配置的行；ESP32 详情页、其 Diagnostics 与 Setup 都用；动作行可带一行灰色小字，如 ESP32 详情页的 Pair Again… 不可用的原因）、`BridgeLogExport`；托管行 `HostingListCell`、`FieldRowView`（Setup 与 Add iPhone）、`SwitchRowView`（`isEnabled`，禁用时标题变灰；副标题为空时隐藏第二行）、`PopUpRowView`（标题 + 可选说明 + 弹出按钮）只由 Setup 使用（ESP32 详情页没有托管控件） |
 | `Glass.swift` | 所有 iOS 26 外观判断集中于此（见下「Liquid Glass」） |
-| `DeviceModel` 包 | `PhoneStore`（含待删 bond 队列与 `bondDeletionsDue`）、`DeviceCardLogic`（含 `canDelete` / `canRepair`；空闲无状态文字）、`SessionStatistics.swift`（`AudioHealth`、`FrameRateMeter`、`StatisticsFormat`）、`BandwidthHistory`、`PictureSettings`、`ActivityTimeline`（Activity 页的解析 / 严重程度 / 上限 / 过滤）、`BridgeDetailLogic`（§9）、`BridgeAutoConnectPolicy`（第 8 条）、`BridgeLinkPolicy`（桥链路何时保持，§3b）、`PictureRefusal`（§9b.7）、`MenuButtonPlacement`（第 10 条）；都有 Linux 测试 |
+| `DeviceModel` 包 | `PhoneStore`（含待删 bond 队列与 `bondDeletionsDue`）、`DeviceCardLogic`（含 `canDelete` / `canRepair`；空闲无状态文字）、`SessionStatistics.swift`（`AudioHealth`、`FrameRateMeter`、`StatisticsFormat`）、`BandwidthHistory`、`PictureSettings`、`ActivityTimeline`（Activity 页的解析 / 严重程度 / 上限 / 过滤）、`BridgeDetailLogic`（§9）、`BridgeAutoConnectPolicy`（第 8 条）、`BridgeLinkPolicy`（桥链路何时保持，§3b）、`PictureRefusal`（§9b.7）、`MenuButtonPlacement`（第 10 条）、`AppVersion`（显示用的版本字符串，§9）；都有 Linux 测试 |
 | `WirelessBridgeCoordinator.swift`（界面相关部分） | 持有 `PhoneStore`；`runPendingBondDeletions`：每次 BRIDGE_READY（不管哪个页面在显示）和删除手机后执行排队的 DELETE_BOND，持久化在 `PhoneStore`，手机被重新添加时丢弃该项，从不删除当前会话手机的 bond；Add iPhone 的自动连接暂停 / 恢复（`holdAutoConnectForAddPhone` / `releaseAutoConnectHold`）、`resetPhoneConnection`（`cancelRFCOMMActivity`：已开会话本地关闭，进行中的主动连接发 RFCOMM_DISCONNECT(0)）、`connectPhone`；Forget This Bridge 在接收端运行时拒绝。App 侧自动连接不回退到 ACL 对端 / 唯一绑定（§4 第 5 步） |
 
 **流程。**
@@ -778,8 +781,8 @@ App 层的 `AccessoryIdentityAuthenticator` 把它接到 `AccessoryIdentity`（`
     位置（可拖动布置）：默认右上角（安全区内 12 pt）；拖动时按下的那一点留在手指下，松手停在原处（不吸附），整个按钮始终在安全区内、离边 12 pt。位置存为归一化锚点 `MenuButtonAnchor`（`DeviceModel/MenuButtonPlacement.swift`：可移动区域内的比例，x 从前缘到后缘、y 从上到下，0…1；UserDefaults 键 `fullscreenMenuButtonAnchor`，默认值不存），下一次会话恢复；旋转 / 缩放窗口 / 安全区变化时按同一锚点重新放置（`viewDidLayoutSubviews`）。按钮尺寸取自内容与自身约束（`systemLayoutSizeFitting`），与位置无关，常量变化超过 0.01 pt 才写，不会布局循环。iPadOS 26 窗口模式：只避开窗口控件占的那个顶角（`MenuButtonPlacement.keepOut`，由 `edgeInsets(for: .safeArea(cornerAdaptation:))` 算出），落在角内时沿位移较短的轴推出；锚点本身不变，切回全屏后按钮回到原位。从控件开始的触摸只属于控件（`FloatingMenuButton` 不往上传，`H264Surface` 是兄弟视图），拖动不会传给手机。VoiceOver：控件是按钮元素，激活走点按路径；自定义操作 "Reset Position" 回到右上角（唯一的复位途径）。触控板 / 鼠标：`UIPointerInteraction` 的系统悬停效果。
 
 **Setup 与 Activity。** 两页各自是独立的控制器（不在 `ReceiverViewController` 里），界面是系统列表。
-- **`SetupViewController`**：inset-grouped `UICollectionView` 列表（托管在 `HostingListCell` 里的常驻控件 `FieldRowView` / `SwitchRowView` / `PopUpRowView`；内容行 `BridgeListRow`；diffable 数据源只在行增减时重建快照、否则只重配内容变了的行；静态脚注、动态文字放在行里）。区：会话中的锁定横幅（"Settings can’t be changed while CarPlay is connected."）· Wi-Fi（Network Name、Password（眼睛按钮显示 / 隐藏，离开页签或 App 失去活跃时自动隐藏）、Open Network、Connect 发现的问题（红色说明行 + 输入框旁红色标记）、Keychain 状态行、Forget Saved Password、只读的 IP Address）· Picture（Resolution、Aspect Ratio、Frame Rate、Video Codec，都是带菜单的弹出按钮（`showsMenuAsPrimaryAction` + `changesSelectionAsPrimaryAction`），加一行结果；选项、结果行与脚注见 §9b.2）· Driving（Driver’s Seat，同样是弹出按钮）· Audio（Play Audio on This iPad，没有副标题和脚注）· Receiver（Name；脚注 "The name of this CarPlay display."）· Language（§9c，没有脚注）。
-  存储：`wifiSSID`、`receiverName`（默认 `ReceiverConfiguration.defaultName` = "ESPCarKit"；这个名字用于 Bonjour `_airplay._tcp` 实例名、`/info` 的 `name` 和 iAP2 识别的名称；`/info` 的 `model` "TDSCarKit1,1"、`manufacturer` "TDS Car Kit" 和 HID 名 "TDS Car Kit Touchscreen" 沿用上游）、`speakerAudio`（默认开）与 Keychain 里的 Wi-Fi 密码只在 Connect 时保存（`saveForConnect`）；`rightHandDrive`（默认右舵）、`pictureSettings` 改动即存。改 Network Name 清空密码、Open Network 和 Keychain 状态并刷新 Display 页的网络说明；离开 Network Name 时从 Keychain 读该网络的密码；启动时读一次。IP Address 只读：Connect 总是使用本机当前地址。
+- **`SetupViewController`**：inset-grouped `UICollectionView` 列表（托管在 `HostingListCell` 里的常驻控件 `FieldRowView` / `SwitchRowView` / `PopUpRowView`；内容行 `BridgeListRow`；diffable 数据源只在行增减时重建快照、否则只重配内容变了的行；静态脚注、动态文字放在行里）。区：会话中的锁定横幅（"Settings can’t be changed while CarPlay is connected."）· Wi-Fi（Network Name、Password（眼睛按钮显示 / 隐藏，离开页签或 App 失去活跃时自动隐藏）、Open Network、Connect 发现的问题（红色说明行 + 输入框旁红色标记）、Keychain 状态行、Forget Saved Password、只读的 IP Address）· Picture（Resolution、Aspect Ratio、Frame Rate、Video Codec，都是带菜单的弹出按钮（`showsMenuAsPrimaryAction` + `changesSelectionAsPrimaryAction`），加一行结果；选项、结果行与脚注见 §9b.2）· Driving（Driver’s Seat，同样是弹出按钮）· Audio（Play Audio on This iPad，没有副标题和脚注）· Receiver（Name；脚注 "The name of this CarPlay display."）· Language（§9c，没有脚注）· About（最后一区，没有脚注：一行只读的 Version，`BridgeListRow` 的 `.value` 样式，值是 `BundleVersion.display`，如 "0.1.1 (57, abc1234)"，§9；不随锁定状态变化）。
+  存储：`wifiSSID`、`receiverName`（默认 `ReceiverConfiguration.defaultName` = "ESPCarKit"；这个名字用于 Bonjour `_airplay._tcp` 实例名、`/info` 的 `name` 和 iAP2 识别的名称；`/info` 的 `model` "TDSCarKit1,1"、`manufacturer` "TDS Car Kit" 和 HID 名 "TDS Car Kit Touchscreen" 沿用上游）、`speakerAudio`（默认开）与 Keychain 里的 Wi-Fi 密码只在 Connect 时保存（`saveForConnect`）；`rightHandDrive`（默认 false，即左舵；Connect 时写进 `/info` 的 `rightHandDrive`）、`pictureSettings`（默认见 §9b.1）只在用户从菜单选择时保存，Connect 不保存它们，所以从没选过的安装一直跟随当前默认值，存过的值原样使用。改 Network Name 清空密码、Open Network 和 Keychain 状态并刷新 Display 页的网络说明；离开 Network Name 时从 Keychain 读该网络的密码；启动时读一次。IP Address 只读：Connect 总是使用本机当前地址。
   `ReceiverViewController` 的接口：Connect 读 `setup.entries`（`SetupEntries`）组 `ReceiverConfiguration`、校验；密码为空且非开放网络，或 `validate()` 失败时 `revealSettings(focus:problem:)`：切到 Setup，`setup.reveal` 在 Wi-Fi 区显示问题、滚动到并聚焦对应输入框（密码 / 网络名为空时；IP 问题只显示说明），手机卡片上也显示提示（iPhone 不发所请求的画面时同一接口以 `.resolution` 把说明放在 Picture 区 Resolution 行下方，§9b.7）；`setEditing(false/true)` → `setup.isLocked`（全部控件禁用；锁定时画面 / 驾驶位的改动被拒绝）。窗口尺寸变化由 `ReceiverViewController.viewDidLayoutSubviews` 检测（只在尺寸变化且没有会话时），Setup 只在结果文字变化时于下一个主队列轮次重配那一行，不重载区，打开着的菜单或键盘不受影响。
   键盘：列表底边贴 `keyboardLayoutGuide`（iOS 17+ 设 `usesBottomSafeArea = false`，无键盘时列表伸到底边），聚焦行滚到可见处；Network Name 上 Return 跳到 Password。没有输入框上方的 Done 工具条，也没有点空白收键盘的手势（iPad 键盘自带收起键，列表可下拉收起）。
   Wi-Fi 区脚注："The iPhone joins this network for CarPlay video and sound, so this iPad must be on the same network. This app only passes the name and password to the iPhone — it does not join or create the network."
@@ -796,18 +799,23 @@ App 层的 `AccessoryIdentityAuthenticator` 把它接到 `AccessoryIdentity`（`
 - 接收端在 `/info`（`CarPlayInfo.build`）里声明一块显示：`widthPixels` / `heightPixels`、`viewAreas[0]`（同尺寸，含 `safeArea`）、
   `widthPhysical` 180 mm 与按宽高比算出的 `heightPhysical`、`maxFPS`，以及触控 HID 描述符的逻辑最大值（= 宽 / 高）；选 H.265 时另有 `hevcInfo`（§9b.4）。
   手机按这个尺寸编码屏幕流（类型 110），VideoConfig 记录（类型 1，明文）在流内带来参数集，之后每帧是加密的、4 字节长度前缀的 NAL 单元（`ScreenStream`）。
-  SETUP 响应的 `enabledFeatures` 默认是 `["viewAreas"]`。
+  SETUP 响应的 `enabledFeatures` 是 `["viewAreas"]`，请求 H.265 时为 `["hevc", "viewAreas"]`（§9b.4）。
 - iPad 侧 `H264Surface` 以 `.resizeAspect` 显示；触控从**解码画面在当前 bounds 里的 aspect-fit 矩形**换算（`H264Surface.send`，`AVMakeRect`，与显示层是同一个矩形），
   矩形外的点钳到最近的边。所以画面比例与窗口不一致时（固定比例、窗口缩放或旋转）黑边在矩形外，矩形内的映射仍是线性且精确的。
   换算目标是协商尺寸（`H264Surface.touchSize`，= 描述符最大值，每个会话都设置），手机发来别的尺寸时触控仍落在描述符的坐标系里。
-- 默认画质选项（`PictureSettings.standard`）：长边 1280、Adaptive、`maxFPS` 30、H.264。
+- 默认画质选项（`PictureSettings.standard`，没有存过画质选项时使用）：长边 1920、Adaptive、`maxFPS` 60、H.265。
+  在支持硬件 HEVC 解码的 iPad 上，默认值下 `/info` 声明全屏窗口形状的 1920 长边尺寸（例如 1389 × 970 pt 横向为 1920 × 1344）、`maxFPS` 60，并带 `hevcInfo`；
+  不支持时同样的尺寸和帧率，但不带 `hevcInfo`，即请求 H.264（§9b.4）。
+- 安全基线（`PictureSettings.baseline`）：长边 1280、Adaptive、`maxFPS` 30、H.264，即上游 TDS Car Kit 固定使用的画面。它不是默认值，
+  只用作「是否超出基线」的参照：只有超出基线的画面才可能被认作「iPhone 不发这个画面」（§9b.7）。默认值在长边、帧率和编码上都超出基线（是否可能被认作拒绝只看长边和编码，§9b.7）。
 
 ### 9b.2 Setup 的「Picture」组
 
 `SetupViewController` 列表里的 Picture 区（见 §9a）：Resolution（长边）、Aspect Ratio、Frame Rate（30 / 60 fps）、
 Video Codec（H.264 / H.265 (HEVC)），都是弹出按钮行；区里最后一行是实时结果「Picture: 1600 × 1104 at up to 60 fps, H.264」（`PictureSettings.summary`），区脚注：
 "Higher resolutions and 60 fps need a stronger Wi-Fi link; use lower values if the picture stutters."。会话进行中与其它 Setup 控件一起锁定（`setup.isLocked`），锁定时拒绝改动。
-改动即保存为 UserDefaults 的一个 JSON 值 `pictureSettings`（`PictureSettings.storageKey`）；读不出时用默认值，不在可选范围内的长边 / 帧率换成最近的可选值（`sanitized`）。
+改动即保存为 UserDefaults 的一个 JSON 值 `pictureSettings`（`PictureSettings.storageKey`），四项一起存；Connect 不保存它。没有存过或读不出时用默认值（`PictureSettings.standard`），
+已存的值原样使用，不被默认值替换；不在可选范围内的长边 / 帧率换成最近的可选值（`sanitized`）。
 改任一 Picture 选项都清除「画面被拒」说明（§9b.7）。
 
 **Adaptive 跟随 App 的窗口。**
@@ -831,7 +839,7 @@ iPadOS 26 的窗口可以缩放，所以 Adaptive 取全屏画面实际占用的
   正方形窗口 + 2240 及以上 → 2160 × 2160；1920 + 16:9 → 1920 × 1088（1080 不是 16 的倍数）。
 
 **分辨率档位。**
-`PictureSettings.longSideOptions`：800 / 960 / 1280（默认）/ 1600 / 1920 / 2240 / 2560 / 2880 / 3840。长边最多 3840（PlayPort 的最大预设，§9b.3），尺寸上限与帧率和编码无关。
+`PictureSettings.longSideOptions`：800 / 960 / 1280（基线）/ 1600 / 1920（默认，菜单里标 "(default)"）/ 2240 / 2560 / 2880 / 3840。长边最多 3840（PlayPort 的最大预设，§9b.3），尺寸上限与帧率和编码无关。
 
 **帧率不收紧尺寸。** H.264 Level 5.1（iPhone 在 SETUP 的 `features` 里提出 `h.264Level5.1`，§9b.4）：MaxFS 36 864 宏块，MaxMBPS 983 040 宏块/秒——
 即 60 fps 时每帧至多 16 384 宏块（例如 2560 × 1600），30 fps 时 32 768（ITU-T H.264 表 A-1）。尺寸不按帧率收紧：`maxFPS` 只是上限，实际帧率由手机决定；
@@ -856,9 +864,9 @@ PlayPort 也不这样限制（尺寸与帧率互不限制），并说明手机�
 |---|---|---|---|---|
 | 800 | 800 × 560 | 1 750 | 800 × 448 | 1 400 |
 | 960 | 960 × 672 | 2 520 | 960 × 544 | 2 040 |
-| 1280（默认） | 1280 × 896 | 4 480 | 1280 × 720 | 3 600 |
+| 1280（基线） | 1280 × 896 | 4 480 | 1280 × 720 | 3 600 |
 | 1600 | 1600 × 1120 | 7 000 | 1600 × 896 | 5 600 |
-| 1920 | 1920 × 1344 | 10 080 | 1920 × 1088 | 8 160 |
+| 1920（默认） | 1920 × 1344 | 10 080 | 1920 × 1088 | 8 160 |
 | 2240 | 2240 × 1568 | 13 720 | 2240 × 1264 | 11 060 |
 | 2560 | 2560 × 1792 | 17 920 | 2560 × 1440 | 14 400 |
 | 2880 | 2880 × 2016 | 22 680 | 2880 × 1616 | 18 180 |
@@ -870,10 +878,11 @@ Setup 的 Resolution 菜单列出全部档位；长边 ≥ 这台 iPad 屏幕像
 大尺寸在下游的余量：触控 HID 描述符的逻辑最大值是 2 字节（`0x26`，有符号 16 位），触控报告是 16 位、`UInt16(clamping:)` 换算，3840 以内无溢出；`H264Surface` 直接把压缩帧交给
 `AVSampleBufferDisplayLayer`（硬件解码，没有像素缓冲池）；单帧上限 8 MiB（`ScreenStream`、`AnnexB`）与显示队列 16 MiB 字节上限对 4K 的单帧足够。
 
-**默认值**：1280 / Adaptive / 30 / H.264 在全屏窗口下得到的尺寸与按屏幕比例计算的结果一致（`PictureSettingsTests`；例如 1389 × 970 pt 横向为 1280 × 896，1180 × 820 pt、长边 1920 时为 1920 × 1328）。
+**默认值与基线**：默认 1920 / Adaptive / 60 / H.265 在 1389 × 970 pt 的全屏窗口下是 1920 × 1344（1180 × 820 pt 时 1920 × 1328）。
+基线 1280 / Adaptive / 30 / H.264 在全屏窗口下得到的尺寸与按屏幕比例计算的结果一致（`PictureSettingsTests`；例如 1389 × 970 pt 横向为 1280 × 896）。
 
-依赖帧率的帧数阈值由所选帧率推导：接收端积压上限 `PictureSettings.receiverBacklogLimit`（约 1 s：30 → 30，60 → 60）；
-显示层队列上限 `displayBacklogLimit`（约 2 s：30 → 60，60 → 120；另有 16 MiB 字节上限）。按秒计的阈值（`NativeReceiver.keyframeWaitRequestUIDelay` 3 s、
+依赖帧率的帧数阈值由所选帧率推导：接收端积压上限 `PictureSettings.receiverBacklogLimit`（约 1 s：30 → 30，60 → 60，默认值下为 60）；
+显示层队列上限 `displayBacklogLimit`（约 2 s：30 → 60，60 → 120，默认值下为 120；另有 16 MiB 字节上限）。按秒计的阈值（`NativeReceiver.keyframeWaitRequestUIDelay` 3 s、
 `keyframeWaitGiveUp` 8 s、`forceKeyFrame` 每秒至多一次）、统计面板的 fps（按时间窗口计算）、显示层（`DisplayImmediately`，无时间戳调度）与帧率无关。
 
 诊断：接收端每次启动记录一次「Receiver display W×H at up to N fps; video H.264 / H.265 offered (H.264 also accepted); audio …」；显示层每次新格式记录「display: H.264 picture W×H」，
@@ -888,7 +897,7 @@ Setup 的 Resolution 菜单列出全部档位；长边 ≥ 这台 iPad 屏幕像
 | 1920×720（8:3）作为横向预设 | PlayPort `DisplayState.kt:50` |
 | `maxFPS` 在 30…60；没有参考工程向手机发低于 30 的值（PlayPort 服务器接受 24，但发送前钳到 30） | Showcase `source/carplay_services.m:163-166`、`README.md:116`；PlayPort `protocol/.../AirPlayDisplaySettings.kt:15-29`、`server/.../DisplayState.kt:43`；CarWithin `App/CarPlayInfo.swift:22-26` |
 
-由此选定：两边都是 16 的倍数、长边下限 640；比例 Adaptive（默认）/ 16:9 / 4:3 / 8:3 及竖向 9:16 / 3:4；帧率 30（默认）/ 60，不提供更低档位；长边上限 3840（PlayPort 的最大预设）。
+由此选定：两边都是 16 的倍数、长边下限 640；比例 Adaptive（默认）/ 16:9 / 4:3 / 8:3 及竖向 9:16 / 3:4；帧率 30 / 60（默认），不提供更低档位；长边上限 3840（PlayPort 的最大预设）。
 没有找到 Apple 对 CarPlay 编码器尺寸 / 帧率的成文上限；实测得到的 3840 × 2160 框见 §9b.2。
 
 ### 9b.4 H.265（HEVC）
@@ -911,7 +920,8 @@ Showcase 没有 H.265（`docs/SHOWCASE_NOTES.md` 中「HEVC」一行）。
 vehicleStateProtocol, sessionManagement, videoPlayback, logTransfer, iAPChannel`；请求 H.265 时手机发来 HEVC（hvcC 记录）。
 
 **请求**：只在 Setup 选了 H.265 且 `VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)` 为真时（`SetupViewController.requestsHEVC`）请求；
-不支持时菜单里 H.265 禁用（副标题 "Not supported by this iPad"），Video Codec 行的说明写明总是用 H.264。请求时 `/info` 加 `hevcInfo = {}`（`CarPlayInfo.build`），
+不支持时菜单里 H.265 禁用（副标题 "Not supported by this iPad"），Video Codec 行的说明写明总是用 H.264；存着的选择（包括默认的 H.265）不改写，
+但菜单勾选的、「Picture:」结果行显示的和发给手机的都是 H.264（不带 `hevcInfo`，`enabledFeatures` 只有 `viewAreas`）。请求时 `/info` 加 `hevcInfo = {}`（`CarPlayInfo.build`），
 首个 SETUP 响应 `enabledFeatures = ["hevc", "viewAreas"]`（`CarPlayMediaSession.setup`）；手机 SETUP 里若带 `features` 数组，记录一行。
 
 **解码**：无论请求了什么，都按实际收到的记录解码。`VideoConfigRecord(body:)`（TDSCarKitCore `ScreenCodec.swift`）先按 avcC 解析（`avcAnnexB`）；只有 avcC 解析失败的记录才按 hvcC 解析
@@ -1013,7 +1023,9 @@ H.264 下会话挂着却没有画面。这两种情形被认作「手机拒绝�
   1. App 自己结束的会话一律不算：Disconnect / Cancel / 接收端失败（`stop()` 先清 `running`）、App 进入后台（`applicationState == .background`；后台时 `stop()` 也会先运行）、Fit to Window 快速路径进行中（`fastRefit`）及其完整重连的等待（`refitConnect`）；
      `closedByReceiver` 也一律不算。没到 RECORD 的不算。
   2. 本次 Connect 里出现过任何视频（包括之前的 AirPlay 会话）→ `.normalEnd`，以后不再判定。
-  3. 只有画面不是默认值时才可能怪到画面上：Resolution 档位不是 1280（比例、帧率不算），或请求了 H.265。默认画面下网络不稳导致的失败永远不归咎于画面，照旧交给自动恢复。
+  3. 只有超出安全基线（`PictureSettings.baseline`，§9b.1）的画面才可能怪到画面上（`PictureRefusal.isSuspect`）：Resolution 档位不是 1280（比例、帧率不算），或请求了 H.265。
+     基线画面下网络不稳导致的失败永远不归咎于画面，照旧交给自动恢复。默认值（1920、H.265；不支持硬件 HEVC 的 iPad 上是 1920、H.264）超出基线，所以默认值下手机不出画面也会按下面的规则判定并提示。
+     提示文字只写协商的尺寸和编码，不说是用户改过的设置，默认值下同样适用。
   4. `connectionFailed` 永远不算（网络 / 协议问题）。
   5. 手机在 RECORD 后 `quickEndSeconds` = 5 s 内发会话级 TEARDOWN、没有视频 → **一次即判定**（实测的模式：同一秒内）。
   6. 手机在 5 s 内只是关闭控制连接、没有 TEARDOWN、没有视频 → 只有作为本次 Connect 里**出视频之前的第二次快速关闭**才判定（`earlierQuickEndsWithoutVideo` ≥ 1：之前有过一次不是 App 造成的、5 s 内无视频的手机端结束；中间别的结束不清零，出过视频则不再判定。拒绝时没观察到这种形式；手机关 Wi-Fi 时也会正常关闭连接）。
@@ -1022,7 +1034,7 @@ H.264 下会话挂着却没有画面。这两种情形被认作「手机拒绝�
 - **判定为拒绝时**（`ReceiverViewController.pictureRefused`）：记一行 `PictureRefusal.logLine`（例如 `Picture refused by the iPhone: the iPhone sent TEARDOWN 0.0 s after RECORD with no video (asked 3664 × 2560, H.265); stopping without reconnecting — choose a lower resolution in Setup`），
   然后走与 Disconnect 相同的 `stop()`：停止接收端、引导、恢复策略和 RFCOMM 自动连接，关闭到 iPhone 的 RFCOMM；桥链路本身保持（§3b）——所以没有任何东西再邀请或寻呼手机。
   随后切到 Setup 页，在 Picture 区 Resolution 行**正下方**显示红色说明行并滚动到那里（`SetupViewController.reveal(.resolution, problem:)`；弹出菜单不能被程序打开，所以不聚焦、不改值），
-  同一句也显示在该 iPhone 的卡片上（`devices.connectProblem`）：`PictureRefusal.message`，"The iPhone did not send a picture at W × H (H.265). Choose a lower resolution, or H.264."
+  同一句也显示在该 iPhone 的卡片上（`devices.connectProblem`）：`PictureRefusal.message`，"The iPhone did not send a picture at W × H (H.265). Choose a lower resolution, or H.264; 1280 with H.264 is the most compatible. If the iPhone was showing a prompt, connect again."
   （请求 H.264 时为 "… (H.264). Choose a lower resolution."；尺寸是本次协商的尺寸）。
   说明行在改任一 Picture 选项或下一次 Connect 时消失，改 Wi-Fi 信息不清除它；改 Picture 选项时 Setup 经 `onPictureProblemCleared` 通知宿主，
   卡片仍显示正是这一句时也随之清除（`pictureRefusalOnCard`）。
@@ -1117,6 +1129,7 @@ H.264 下会话挂着却没有画面。这两种情形被认作「手机拒绝�
 | Audio / Receiver / Name / Firmware / Diagnostics / Session / Key / Encryption / Authentication / Invitation / Recovery | 音频 / 接收端 / 名称 / 固件 / 诊断 / 会话 / 密钥 / 加密 / 认证 / CarPlay 请求 / 恢复 |
 | Invitation（CarPlay StartSession，0x4301；含 Invitation sent / inviting the iPhone again 等） | CarPlay 请求（已发送 CarPlay 请求 / 重新向 iPhone 发送请求；不用「邀请」「联系」） |
 | Language / System | 语言 / 跟随系统 |
+| About / Version（Setup 最后一区；值是版本字符串，不翻译） | 关于 / 版本 |
 | Unknown device / Unnamed device / Other device | 未知设备 / 未命名设备 / 其他设备 |
 | Step 2 of 4 | 第 2 步（共 4 步） |
 | phone（指用户的 iPhone） | iPhone |
@@ -1189,11 +1202,11 @@ H.264 下会话挂着却没有画面。这两种情形被认作「手机拒绝�
 3. **EAK 载荷语义**：`IAP2LinkEngine` 实现了 EAK（`0x20`）的收发，但载荷格式依据 PlayPort，没有对照真机；TDS 把 `0x20` 当复位（见 §5.4）。未确认。
 4. 手机 CarPlay 设置里的车辆条目 / PIN 3939 配对流程（`PROTOCOL_DIFF.md` H7 的一部分）未确认。
 5. 其余协议层未确认项：`PROTOCOL_DIFF.md` §10 与 §11（H1–H8）。ESP32 侧请求：`PROTOCOL_DIFF.md` §12。
-6. 1280 以上尺寸、60 fps、H.265 与尺寸上限只在一台 iPhone 上测过；更多机型与 iOS 版本未测。
+6. 1280 以上尺寸、60 fps、H.265 与尺寸上限只在一台 iPhone 上测过；更多机型与 iOS 版本未测。默认值（1920、60 fps、H.265，§9b.1）本身超出安全基线，所以这一条也适用于默认值；其它 iPhone 不出画面时会按 §9b.7 提示。
 7. 尺寸上限到底是 3840 × 2160 的框、面积还是编码级别未确认（§9b.2）。
-8. 大画面在 60 fps 时的实际帧率、iPad 解码 / 显示大画面时的负载与延迟、Wi-Fi 带宽是否够用未测量。
-9. H.265：hvcC 是否带四字符码未确认；H.265 下的锁屏恢复（`forceKeyFrame` / `requestUI`），以及 H.265 会话之后再开 H.264 会话，都未在真机上测试。
-10. 「iPhone 不发这个画面」的识别与提示（§9b.7）从未在真机上运行（3840 × 2160 的框内不会发生）；正常会话是否可能在 RECORD 后 15 s 内都不发视频（例如首次使用 CarPlay 时手机上的确认提示出现在 RECORD 之后，非默认画面下会被误报）未确认。
+8. 大画面在 60 fps 时的实际帧率、iPad 解码 / 显示大画面时的负载与延迟、Wi-Fi 带宽是否够用未测量。默认值（1920、60 fps，§9b.1）同样未测量。
+9. H.265：hvcC 是否带四字符码未确认；H.265 下的锁屏恢复（`forceKeyFrame` / `requestUI`），以及 H.265 会话之后再开 H.264 会话，都未在真机上测试。默认请求 H.265（§9b.1），所以这些是默认路径。
+10. 「iPhone 不发这个画面」的识别与提示（§9b.7）从未在真机上运行（3840 × 2160 的框内不会发生）；正常会话是否可能在 RECORD 后 15 s 内都不发视频（例如首次使用 CarPlay 时手机上的确认提示出现在 RECORD 之后，超出基线的画面——包括默认值——下会被误报）未确认。
 11. Fit to Window 快速路径的回退路径与等待新画面期间的取消（§9b.6）未在真机上运行。
 12. 会话中不重连就改变画面区域在参考工程里没有依据（§9b.5），手机是否接受多个 view area 未知。
 13. iPhone 不在 iPad 所在网络时，经 0x5703 让它加入的路径未测试（测过的会话里 iPhone 已在同一网络；对应 `PROTOCOL_DIFF.md` H2）。

@@ -72,7 +72,7 @@ public enum PictureRefusalVerdict: Equatable, Sendable {
     case pictureRefused
     /// Video was seen: whatever ended the session, it was not a refusal of the picture.
     case normalEnd
-    /// Nothing can be said about the picture (network, default settings, the app's own stop, too early or too late):
+    /// Nothing can be said about the picture (network, the baseline picture, the app's own stop, too early or too late):
     /// the usual handling (automatic recovery) applies.
     case undetermined
 }
@@ -89,11 +89,12 @@ public enum PictureRefusal {
     /// a wide margin for an unusually slow first frame (e.g. a prompt on the phone).
     public static let noVideoTimeoutSeconds: Double = 15
 
-    /// Only a picture the user changed from the default can be blamed: a Resolution tier other than the default
-    /// (1280; aspect and frame rate do not count) or H.265. With the default picture a failing session is always left to
-    /// the usual recovery, so a flaky network is never reported as a refused picture.
+    /// Only a picture beyond `PictureSettings.baseline` can be blamed: a Resolution tier other than the baseline's
+    /// (1280; aspect and frame rate do not count) or H.265. The default (`PictureSettings.standard`, 1920 and H.265) is
+    /// beyond it, so it can be blamed too. With the baseline picture a failing session is always left to the usual
+    /// recovery, so a flaky network is never reported as a refused picture.
     public static func isSuspect(longSide: Int, requestedHEVC: Bool) -> Bool {
-        longSide != PictureSettings.standard.longSide || requestedHEVC
+        longSide != PictureSettings.baseline.longSide || requestedHEVC
     }
 
     /// The iPhone itself ended the session (session TEARDOWN or closing the control connection) within
@@ -107,7 +108,7 @@ public enum PictureRefusal {
     /// The decision, conservative by construction:
     /// - never while the app itself ends the session, before RECORD, or after any video in this Connect;
     /// - never for a network / protocol failure or the receiver's own close;
-    /// - never with the default picture (`isSuspect`);
+    /// - never with the baseline picture (`isSuspect`);
     /// - a session TEARDOWN from the iPhone within `quickEndSeconds` of RECORD without video: refused at once (one
     ///   occurrence; the device pattern);
     /// - the iPhone closing the control connection that quickly without a TEARDOWN: refused only when it is the second
@@ -136,10 +137,10 @@ public enum PictureRefusal {
     /// is the one requested (nothing arrived to tell otherwise). Interface language; `logLine` stays English.
     public static func message(size: PictureSize, requestedHEVC: Bool) -> String {
         requestedHEVC
-            ? L("The iPhone did not send a picture at \(size) (H.265). Choose a lower resolution, or H.264.",
-                "iPhone 没有以 \(size)（H.265）发送画面。请选择较低的分辨率，或改用 H.264。")
-            : L("The iPhone did not send a picture at \(size) (H.264). Choose a lower resolution.",
-                "iPhone 没有以 \(size)（H.264）发送画面。请选择较低的分辨率。")
+            ? L("The iPhone did not send a picture at \(size) (H.265). Choose a lower resolution, or H.264; 1280 with H.264 is the most compatible. If the iPhone was showing a prompt, connect again.",
+                "iPhone 没有以 \(size)（H.265）发送画面。请选择较低的分辨率，或改用 H.264；1280 配合 H.264 兼容性最好。如果 iPhone 上当时有提示，请再连接一次。")
+            : L("The iPhone did not send a picture at \(size) (H.264). Choose a lower resolution; 1280 is the most compatible. If the iPhone was showing a prompt, connect again.",
+                "iPhone 没有以 \(size)（H.264）发送画面。请选择较低的分辨率；1280 兼容性最好。如果 iPhone 上当时有提示，请再连接一次。")
     }
 
     /// The one diagnostic line for a refusal.

@@ -8,8 +8,8 @@ enum CarPlayInfo {
     static func build(_ config: ReceiverConfiguration) -> [String: Any] {
         let area: [String: Any] = ["widthPixels": config.width, "heightPixels": config.height, "originXPixels": 0, "originYPixels": 0]
         var view = area; var safe = area; safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
-        // ESPCarKit, picture options (docs/IOS_ARCHITECTURE.md §9b): `maxFPS` from Setup (default 30, the former
-        // constant). widthPhysical stays 180 mm; heightPhysical follows the chosen width / height, as before.
+        // ESPCarKit, picture options (docs/IOS_ARCHITECTURE.md §9b): `maxFPS` from Setup (default 60; upstream sent
+        // the constant 30). widthPhysical stays 180 mm; heightPhysical follows the chosen width / height, as before.
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": config.maxFPS,
             "widthPixels": config.width, "heightPixels": config.height, "widthPhysical": 180,
             "heightPhysical": Int((180.0 * Double(config.height) / Double(config.width)).rounded()),
@@ -28,7 +28,8 @@ enum CarPlayInfo {
             "bluetoothIDs": [config.deviceID], "name": config.name, "rightHandDrive": config.rightHandDrive,
             "keepAliveLowPower": false, "keepAliveSendStatsAsBody": false, "modes": modes,
             "displays": [display], "hidDevices": [hid]]
-        // ESPCarKit: H.265 offer, only when chosen in Setup (absent by default, as before): the key `hevcInfo`
+        // ESPCarKit: H.265 offer, only when chosen in Setup (the default) and decodable on this iPad (upstream never
+        // sent it): the key `hevcInfo`
         // with an empty dictionary, as PlayPort (GPL-3.0) protocol/.../AirPlayInfoPlist.kt:71 sends it; the SETUP
         // response adds "hevc" to enabledFeatures (CarPlayMediaSession).
         if config.requestHEVC {

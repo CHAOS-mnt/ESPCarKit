@@ -20,9 +20,31 @@ final class PictureSettingsTests: XCTestCase {
         (1032, 1376), (834, 1210), (1640, 2360), (1488, 2266), (720, 1280),
     ]
 
-    func testDefaultsReproduceTheFormerSizesInBothOrientations() {
+    /// The default a fresh install asks for, and the conservative baseline; they differ in long side, frame rate and
+    /// codec (only the aspect is shared).
+    func testDefaultAndBaseline() {
         XCTAssertEqual(PictureSettings.standard,
+                       PictureSettings(longSide: 1920, aspect: .adaptive, maxFPS: 60, codec: .h265))
+        XCTAssertEqual(PictureSettings.baseline,
                        PictureSettings(longSide: 1280, aspect: .adaptive, maxFPS: 30, codec: .h264))
+        XCTAssertNotEqual(PictureSettings.standard, PictureSettings.baseline)
+        XCTAssertNotEqual(PictureSettings.standard.longSide, PictureSettings.baseline.longSide)
+        XCTAssertNotEqual(PictureSettings.standard.maxFPS, PictureSettings.baseline.maxFPS)
+        XCTAssertNotEqual(PictureSettings.standard.codec, PictureSettings.baseline.codec)
+        // Both are offered values, so `sanitized` keeps them.
+        XCTAssertEqual(PictureSettings.standard.sanitized(), PictureSettings.standard)
+        XCTAssertEqual(PictureSettings.baseline.sanitized(), PictureSettings.baseline)
+        // The default in a full-screen iPad window (1389 × 970 pt, landscape).
+        XCTAssertEqual(PictureSizing.size(longSide: PictureSettings.standard.longSide, aspect: PictureSettings.standard.aspect,
+                                          windowWidth: 1389, windowHeight: 970),
+                       PictureSize(width: 1920, height: 1344))
+        // The frame-rate dependent bounds at the default 60 fps.
+        XCTAssertEqual(PictureSettings.receiverBacklogLimit(maxFPS: PictureSettings.standard.maxFPS), 60)
+        XCTAssertEqual(PictureSettings.displayBacklogLimit(maxFPS: PictureSettings.standard.maxFPS), 120)
+    }
+
+    func testBaselineReproducesTheFormerSizesInBothOrientations() {
+        XCTAssertEqual(PictureSettings.baseline.longSide, 1280)
         for (short, long) in screens {
             let ratio = min(short, long) / max(short, long)
             for portrait in [false, true] {
@@ -34,7 +56,7 @@ final class PictureSettingsTests: XCTestCase {
         }
     }
 
-    func testKnownDefaultSizes() {
+    func testKnownBaselineSizes() {
         let adaptive = { (ratio: Double, portrait: Bool) in
             PictureSizing.size(longSide: 1280, aspect: .adaptive, adaptiveShortOverLong: ratio, portrait: portrait)
         }
@@ -59,8 +81,8 @@ final class PictureSettingsTests: XCTestCase {
             XCTAssertEqual(window(long, short), formerSize(adaptiveShortOverLong: ratio, portrait: false), "\(long)×\(short)")
             XCTAssertEqual(window(short, long), formerSize(adaptiveShortOverLong: ratio, portrait: true), "\(short)×\(long)")
         }
-        // An iPad full screen in landscape with the defaults: 1280 × 896 (820 × 1180,
-        // 834 × 1194 and a 1389 × 970 window all give it). At 1920 the size is left as
+        // An iPad full screen in landscape at the baseline's 1280: 1280 × 896 (820 × 1180,
+        // 834 × 1194 and a 1389 × 970 window all give it). At 1920 (the default) the size is left as
         // asked (within the 3840 × 2160 box).
         XCTAssertEqual(window(1180, 820), PictureSize(width: 1280, height: 896))
         XCTAssertEqual(window(1194, 834), PictureSize(width: 1280, height: 896))
@@ -458,7 +480,12 @@ final class PictureSettingsTests: XCTestCase {
 
     func testPersistenceAndSanitizing() {
         let storage = MemoryStorage()
-        XCTAssertEqual(PictureSettings.load(from: storage), .standard)
+        XCTAssertEqual(PictureSettings.load(from: storage), .standard)   // nothing stored: the default, not the baseline
+        XCTAssertEqual(PictureSettings.load(from: storage), PictureSettings(longSide: 1920, aspect: .adaptive, maxFPS: 60,
+                                                                            codec: .h265))
+        // A stored picture is kept as it is, the baseline included (no migration to the default).
+        PictureSettings.baseline.save(to: storage)
+        XCTAssertEqual(PictureSettings.load(from: storage), .baseline)
         let chosen = PictureSettings(longSide: 1600, aspect: .ratio16x9, maxFPS: 60, codec: .h265)
         chosen.save(to: storage)
         XCTAssertEqual(PictureSettings.load(from: storage), chosen)

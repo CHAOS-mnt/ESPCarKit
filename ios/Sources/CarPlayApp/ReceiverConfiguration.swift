@@ -17,11 +17,13 @@ struct ReceiverConfiguration {
     var width = 1280
     var height = 720
     /// ESPCarKit, picture options (Setup tab, docs/IOS_ARCHITECTURE.md §9b): `maxFPS` of the `/info` display and
-    /// whether H.265 is offered (`/info` `hevcInfo`, SETUP `enabledFeatures` "hevc"). Defaults: what was sent before.
+    /// whether H.265 is offered (`/info` `hevcInfo`, SETUP `enabledFeatures` "hevc"). Connect sets both from the Setup
+    /// tab (`configureDisplay`); the initial values here are what upstream sent.
     var maxFPS = 30
     var requestHEVC = false
     var audioEnabled = true
-    var rightHandDrive = true
+    /// ESPCarKit: default false, left-hand drive (2026-12-10; upstream: true). Connect sets it from the Setup tab.
+    var rightHandDrive = false
     let deviceID: String
 
     static func localIPv4Addresses() -> [String] {

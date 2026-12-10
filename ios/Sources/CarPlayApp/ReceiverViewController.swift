@@ -42,8 +42,9 @@ import WirelessCarPlay   // ESPCarKit: FastRefitMachine (Fit to Window's fast pa
 //
 // ESPCarKit, picture options (2026-12-09; docs/IOS_ARCHITECTURE.md §9b): a "Picture" group — resolution (long
 // side), aspect ratio (adaptive / fixed), frame rate and video codec — stored as one value (`PictureSettings`),
-// applied at the next Connect by `configureDisplay`, locked while a session runs. The defaults (1280, adaptive, 30 fps,
-// H.264) give exactly the sizes and `/info` of before when the window fills the screen. Adaptive follows the app's
+// applied at the next Connect by `configureDisplay`, locked while a session runs. The default is 1920, adaptive, 60 fps,
+// H.265 (2026-12-10; `PictureSettings.standard`); the baseline 1280, adaptive, 30 fps, H.264 gives exactly upstream's
+// picture sizes and display entry when the window fills the screen. Adaptive follows the app's
 // window (`pictureAreaSize`), so the window's shape decides landscape or portrait too; only the fixed ratios decide it
 // themselves (9:16 and 3:4 are portrait), and the "Picture:" line follows window resizes and rotations (`viewDidLayoutSubviews`).
 //
@@ -84,7 +85,7 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
     /// AirPlay sessions, Fit to Window's included: set in `onVideo` for every unit not dropped as the old session's,
     /// parameter-set-only units too, and kept across the fast refit), and the iPhone's quick ends without video so far
     /// (a bare close is refused only as the second quick close before any video in this Connect).
-    private var sessionLongSide = PictureSettings.standard.longSide
+    private var sessionLongSide = PictureSettings.baseline.longSide   // not consulted before the first Connect (running is false)
     private var sessionRequestsHEVC = false
     private var videoSeenThisConnect = false
     private var quickEndsWithoutVideo = 0
@@ -328,7 +329,7 @@ final class ReceiverViewController: UIViewController, UITabBarControllerDelegate
         return view.bounds.size
     }
     /// ESPCarKit: the picture size for the current Setup choices and window (the long side was fixed at 1280 and
-    /// the aspect always followed the screen; the defaults in a full-screen window give exactly that,
+    /// the aspect always followed the screen; `PictureSettings.baseline` in a full-screen window gives exactly that,
     /// PictureSettingsTests). The fixed 9:16 and 3:4 ratios are the portrait ones.
     private func pictureSize() -> PictureSize {
         let area = pictureAreaSize

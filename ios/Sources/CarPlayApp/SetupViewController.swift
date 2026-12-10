@@ -13,13 +13,14 @@
 // Network, an inline problem row from Connect, the Keychain status, Forget Saved Password, this iPad's IP address) ·
 // Picture (Resolution, Aspect Ratio — Adaptive, 16:9, 4:3, 8:3, 9:16, 3:4 —,
 // Frame Rate, Video Codec, the live "Picture: W × H at up to N
-// fps" row) · Driving · Audio · Receiver (the advertised name).
+// fps" row) · Driving · Audio · Receiver (the advertised name) · Language · About (the app version, `BundleVersion`).
 //
 // Behaviour is the former Setup tab's, unchanged (the host, `ReceiverViewController`, still decides when):
 // - Stored values and keys: `wifiSSID`, `receiverName` (default `ReceiverConfiguration.defaultName`, "ESPCarKit",
 //   upstream used "TDS Car Kit"; a saved name is kept), `speakerAudio` (default on) — saved
 //   only at Connect (`saveForConnect`, with the password in the Keychain, `WiFiCredentials`); `rightHandDrive`
-//   (default on) and `pictureSettings` (`PictureSettings`) — saved on change. (`portraitDisplay`, the former
+//   (default off, i.e. left-hand drive; upstream's default is on) and `pictureSettings` (`PictureSettings`, default `PictureSettings.standard`) —
+//   saved on change. (`portraitDisplay`, the former
 //   Landscape / Portrait choice, is no longer read or written and not migrated.)
 // - Editing the network name clears the password, Open Network and the Keychain status; leaving the field loads that
 //   network's saved password from the Keychain. The IP address is not editable: Connect always replaced whatever the
@@ -81,7 +82,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
     // MARK: Section and item model
 
     private enum Section: Int, CaseIterable {
-        case locked, wifi, picture, driving, audio, receiver, language
+        case locked, wifi, picture, driving, audio, receiver, language, about
 
         var header: String? {
             switch self {
@@ -92,13 +93,14 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
             case .audio: return L("Audio", "音频")
             case .receiver: return L("Receiver", "接收端")
             case .language: return L("Language", "语言")
+            case .about: return L("About", "关于")
             }
         }
 
         /// Static footers only (dynamic text is in rows, which resize reliably when reconfigured).
         var footer: String? {
             switch self {
-            case .locked, .driving, .audio, .language: return nil
+            case .locked, .driving, .audio, .language, .about: return nil
             case .wifi:
                 return L("The iPhone joins this network for CarPlay video and sound, so this iPad must be on the same "
                          + "network. This app only passes the name and password to the iPhone — it does not join or create "
@@ -122,6 +124,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
         case audio
         case receiverName
         case language
+        case version
     }
 
     private let hevcDecodeSupported: Bool
@@ -190,7 +193,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
         self.hevcDecodeSupported = hevcDecodeSupported
         let defaults = UserDefaults.standard
         picture = PictureSettings.load(from: defaults)
-        rightHandDrive = defaults.object(forKey: "rightHandDrive") as? Bool ?? true
+        rightHandDrive = defaults.object(forKey: "rightHandDrive") as? Bool ?? false   // default: left-hand drive
         super.init(nibName: nil, bundle: nil)
         navigationItem.title = L("Setup", "设置")
         receiverNameField.text = defaults.string(forKey: "receiverName") ?? ReceiverConfiguration.defaultName
@@ -480,7 +483,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
         case .audio: return audioRow
         case .receiverName: return receiverNameRow
         case .language: return languageRow
-        case .locked, .problem, .passwordStatus, .forgetPassword, .ipAddress, .pictureSummary: return nil
+        case .locked, .problem, .passwordStatus, .forgetPassword, .ipAddress, .pictureSummary, .version: return nil
         }
     }
 
@@ -522,6 +525,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
         sections.append((.audio, [.audio]))
         sections.append((.receiver, [.receiverName]))
         sections.append((.language, [.language]))
+        sections.append((.about, [.version]))
 
         var rows: [Item: BridgeListRow] = [:]
         for (_, items) in sections {
@@ -577,6 +581,8 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
                                  numeric: true)
         case .pictureSummary:
             return BridgeListRow(style: .note, text: pictureSummaryText, tone: .ready)
+        case .version:
+            return BridgeListRow(style: .value, text: L("Version", "版本"), secondaryText: BundleVersion.display, numeric: true)
         case .networkName, .password, .openNetwork, .resolution, .aspect, .frameRate, .codec, .driveSide,
              .audio, .receiverName, .language:
             return BridgeListRow(style: .note, text: "")   // hosted; never rendered as a row
@@ -675,7 +681,7 @@ final class SetupViewController: UIViewController, UICollectionViewDelegate, UIT
 
     private func refreshDriveRow() {
         driveRow.button.menu = UIMenu(children: [false, true].map { right in
-            UIAction(title: right ? L("Right-hand drive", "右舵") : L("Left-hand drive", "左舵"), state: right == rightHandDrive ? .on : .off) { [weak self] _ in
+            UIAction(title: right ? L("Right-hand drive", "右舵") : L("Left-hand drive (default)", "左舵（默认）"), state: right == rightHandDrive ? .on : .off) { [weak self] _ in
                 self?.driveChanged(rightHand: right)
             }
         })

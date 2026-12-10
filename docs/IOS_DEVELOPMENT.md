@@ -9,7 +9,8 @@
   （WSL 中经 Windows 上的 Apple Mobile Device Service 中转：WSL 需开启镜像网络模式（mirrored networking），否则 WSL 里的
   127.0.0.1 访问不到 Windows 上的服务；脚本用 `USBMUXD_SOCKET_ADDRESS`，默认 `127.0.0.1:27015`，见 `scripts/env.sh`）、
   `xtool auth login`（免费 Apple ID 即可）。xtool 的安装与用法见其官方仓库 <https://github.com/xtool-org/xtool>，这里不重复。
-- 脚本还用到：`python3`（只在重新生成图标时）、`zip` / `unzip`、`llvm-objdump`（随 Swift 工具链）、`awk`、`timeout`，
+- 脚本还用到：`python3`（构建时写版本号、重新生成图标）、`git`（构建时取构建号和提交号；没有也能构建，见「版本号」）、
+  `zip` / `unzip`、`llvm-objdump`（随 Swift 工具链）、`awk`、`timeout`，
   以及 libimobiledevice 的 `idevice_id`、`ideviceinfo`、`idevicesyslog`。
 
 所有命令在 WSL 里的仓库根目录下执行；脚本自己会在需要时加载 swiftly 环境并设置 `USBMUXD_SOCKET_ADDRESS`。从 Windows 调用：
@@ -64,7 +65,7 @@ App 用到而原来是 `internal` 的协议库符号（`PairVerify.derive`）改
 |---|---|
 | `scripts/env.sh` | 被其他脚本 source。swift 不在 PATH 时加载 swiftly；xtool 不在 PATH 时加入 `~/.local/bin`；定义仓库路径、产物路径 `ios/xtool/ESPCarKit.ipa`、`IDENTITY_DIR`（默认 `.local/Identity`）、`DEVICE_UDID`。`DEVICE_UDID` 没有默认值：环境变量优先，否则读 `.local/device.env`（已 gitignore，内容 `DEVICE_UDID=<iPad UDID，取自 xtool devices --usb>`）。只有 `deploy-ios.sh` 与 `log-ios.sh` 要求设置，未设置时报错并提示创建该文件；`build-ios.sh` / `test-ios.sh` 不需要设备。只影响脚本自身进程。 |
 | `scripts/test-ios.sh [--package <目录名>] [swift test 参数]` | 对 `ios/Packages/` 下每个带 `Tests` 目录的包依次运行 `swift test`（Linux）；`--package ESPBridge` 只测一个包，其余参数传给每个 `swift test`。全部运行完后，任一包失败则以非 0 退出。 |
-| `scripts/build-ios.sh [debug\|release]` | 先删旧 .ipa，再 `xtool dev build --ipa --configuration <cfg>`，产出未签名的 `ios/xtool/ESPCarKit.ipa`；检查可执行文件盖的 SDK 版本（见下节）；如 `IDENTITY_DIR` 里三个身份文件齐全，把它们加进 .ipa 的 `ESPCarKit.app/Identity/`。默认 debug。 |
+| `scripts/build-ios.sh [debug\|release]` | 先删旧 .ipa，再 `xtool dev build --ipa --configuration <cfg>`，产出未签名的 `ios/xtool/ESPCarKit.ipa`；检查可执行文件盖的 SDK 版本（见下节）；把构建号和提交号写进 .ipa 里的 `Info.plist`（见「版本号」）；如 `IDENTITY_DIR` 里三个身份文件齐全，把它们加进 .ipa 的 `ESPCarKit.app/Identity/`。默认 debug。 |
 | `scripts/deploy-ios.sh [debug\|release]` | 检查 `xtool auth status` 与设备可见性 → iPad-only 保护（`ideviceinfo` 的 `DeviceClass` 不是 `iPad` 就报错退出，除非 `ALLOW_NON_IPAD=1`）→ `build-ios.sh` → `xtool install --usb --udid $DEVICE_UDID`（签名 + 安装）→ 向设备查询实际 Bundle ID 并 `xtool launch`。`SKIP_BUILD=1` 复用现有 .ipa，`NO_LAUNCH=1` 只安装，`INSTALL_TIMEOUT` 默认 600 秒。脚本从不登录 Apple ID。 |
 | `scripts/log-ios.sh [--tag] [秒数]` | `idevicesyslog -u $DEVICE_UDID`：默认显示 `ESPCarKit` 进程（含系统框架日志）和 `ReportCrash` 的全部行；`--tag` 只显示 App 自己的 `ESPCK` 行；给秒数则到时停止。 |
 | `scripts/make-icon.py` | 用 Python 标准库重新生成 `ios/AppIcon.png`（只在改图标时运行）。 |
@@ -97,12 +98,36 @@ SwiftPM 把它带到 xtool 生成的可执行 target 的链接行里，排在驱
 可能忽略 `supportedInterfaceOrientations`（本 App 全屏不锁定方向，见 `IOS_ARCHITECTURE.md`），各框架也可能按新 SDK 改变默认行为。
 换 SDK 或改盖章后应在真机上完整跑一遍会话。
 
+## 版本号
+
+每个 .ipa 带三个值，App 显示为 `0.1.1 (57, abc1234)`（`版本 (构建号, 提交号)`）：
+
+| 产物 `ESPCarKit.app/Info.plist` 的键 | 内容 | 来源 |
+|---|---|---|
+| `CFBundleShortVersionString` | 对外版本号，如 `0.1.1` | `ios/Info.plist`，唯一来源，发版时手动改 |
+| `CFBundleVersion` | 构建号：构建所用仓库的提交数（`git rev-list --count HEAD`） | `scripts/build-ios.sh` 写入；`ios/Info.plist` 里只是占位值 `0` |
+| `ESPCarKitCommit` | 短提交号（至少 7 位），如 `abc1234` | `scripts/build-ios.sh` 写入 |
+
+- `scripts/build-ios.sh` 在构建前读取 git 信息，xtool 打包并通过 SDK 盖章检查后，从 .ipa 取出 `Info.plist`，用 `python3` 的 `plistlib`
+  改写这两个键，再与身份文件（如有）一起用一次 `zip` 更新回 .ipa；结束时打印 `Version: 0.1.1 (57, abc1234)`。改写失败时删除 .ipa 并报错。
+  签名在之后的 `xtool install` 里进行，签名覆盖改写后的 `Info.plist`。
+- `-dirty`（如 `abc1234-dirty`）：构建时已跟踪的文件与 `HEAD` 不同（含已暂存未提交的改动），产物不完全对应该提交。未跟踪的文件不算。
+  判断用 `git --no-optional-locks status --porcelain --untracked-files=no`，构建不会改写 git 索引。
+- `unknown`：不在 git 仓库里构建（例如从源码压缩包构建，或没有 `git`）。这时 `CFBundleVersion` 保持占位值 `0`，构建照常完成。
+  只认仓库根目录本身是 git 工作区的情况；源码包解压进别的 git 仓库时不取那个仓库的提交。
+- 构建号是构建所用仓库的提交数，只在同一份历史内可比，沿同一条历史前进时递增；历史不同的仓库会得到不同的数字，浅克隆的数字偏小。
+  要确定产物对应的源码，以提交号为准（提交号指构建所用仓库的提交），构建号只用于比较同一来源的两个构建谁新。
+  浅克隆或读不到提交号（如 `safe.directory` 拒绝访问）时，`build-ios.sh` 向 stderr 打一行警告，构建不失败。
+- App 内：Setup 页最下面的「About」区（Version 一行）、导出日志的第一行、启动时诊断日志的第一行（`IOS_ARCHITECTURE.md` §9、§9a）。
+  显示字符串由 `DeviceModel/AppVersion.swift` 生成（缺构建号或提交号时省略那一项；缺版本号时写 `unknown`），App 层
+  `BundleVersion.swift` 从 `Bundle.main.infoDictionary` 取值。
+
 ## 签名与安装
 
 - 签名用已有的 `xtool auth` 会话（免费 Apple ID）；会话失效时需自行执行 `xtool auth login`。
 - `xtool install` 自己完成 Provisioning（注册设备和 App ID、获取 profile）+ Signing + 安装，所以 `build-ios.sh`
-  产出的未签名 .ipa 可以直接交给它。`xtool dev run` 也能一步完成，但不能在签名前往包里加身份文件，所以部署脚本用
-  `build-ios.sh` + `xtool install`。
+  产出的未签名 .ipa 可以直接交给它。`xtool dev run` 也能一步完成，但不能在签名前往包里加身份文件，它也写不进构建号和提交号，
+  App 会显示 `0.1.1 (0)`，所以部署脚本用 `build-ios.sh` + `xtool install`。
 - 免费账号：设备上的 Bundle ID 被改成 `XTL-<TeamID>.io.github.chaos-mnt.espcarkit`；profile 7 天过期，
   过期后重新运行 `scripts/deploy-ios.sh` 即可；Apple 对免费账号另有“每台设备最多 3 个侧载 App、每 7 天最多 10 个新 App ID”
   的限制；拿不到私有 Entitlements。
@@ -131,7 +156,8 @@ SwiftPM 把它带到 xtool 生成的可执行 target 的链接行里，排在驱
   删除 `TDSWiFiNameDetection` 和 `NSLocationWhenInUseUsageDescription`；`NSBonjourServices` 去掉 `_tds-carkit._tcp`、
   `_carplay-ctrl._tcp`，只剩 `_airplay._tcp`；`NSBluetoothAlwaysUsageDescription` 改为只说连接 ESP32 桥接器（经蓝牙）。
   其余（`NSLocalNetworkUsageDescription`、`NSMicrophoneUsageDescription`、方向、Scene manifest、
-  `UIApplicationSupportsIndirectInputEvents`、版本 0.1 / 1）沿用上游。
+  `UIApplicationSupportsIndirectInputEvents`）沿用上游。版本号改为本项目自己的：`CFBundleShortVersionString` 现为 `0.1.1`，
+  `CFBundleVersion` 是占位值 `0`（见「版本号」；上游为 0.1 / 1）。
 - 权限提示按界面语言本地化：`xtool.yml` 的 `resources` 把 `ios/Resources/en.lproj`、`ios/Resources/zh-Hans.lproj`
   （各含 `InfoPlist.strings`，三条权限文字）复制到 `ESPCarKit.app/` 根目录；英文文字与 `ios/Info.plist` 一致。
 - 部署目标沿用上游 iOS 16.4。
@@ -214,14 +240,14 @@ Linux 上被编译掉的测试（没有 macOS 环境，它们只在 iOS 构建�
 | 文件 | 修改 | 原因 |
 |---|---|---|
 | `AirPlayCredentials.swift` | 加 `import TDSCarKitCore`；新增 `publicKeyHex`（Ed25519 公钥十六进制） | 独立模块；Bonjour TXT `pk` 与 iAP2 StartSession |
-| `CarPlayInfo.swift` | `maxFPS` 取自 Setup（默认 30，原为常量）；Setup 选了 H.265 时 `/info` 带 `hevcInfo` | 画质选项 |
-| `AppDelegate.swift` | 启动时先 `AppLanguageSettings.applyAtLaunch()`；根控制器直接是 `ReceiverViewController`（不再套导航控制器） | 界面语言；自带页签栏 |
+| `CarPlayInfo.swift` | `maxFPS` 取自 Setup（默认 60，原为常量 30）（2026-12-10）；Setup 选了 H.265（默认）且本机能硬件解码 HEVC 时 `/info` 带 `hevcInfo` | 画质选项 |
+| `AppDelegate.swift` | 启动时先在诊断日志记一行 App 版本（2026-12-10），再 `AppLanguageSettings.applyAtLaunch()`；根控制器直接是 `ReceiverViewController`（不再套导航控制器） | 诊断；界面语言；自带页签栏 |
 | `CarPlayAudio.swift` | 加 `import TDSCarKitCore`；数据报进入接收端活动监视（`PeerActivityClock`）与带宽统计；“Audio health” 日志按流加标签；删除 `onPCM`（2026-12-08，仅浏览器显示用） | 掉线检测、统计、诊断 |
 | `CarPlayMediaSession.swift` | 加 `import TDSCarKitCore`；H.265 协商（SETUP `enabledFeatures` 含 `hevc`）、每条 VideoConfig 的编码回调；事件通道（加密 TCP）上收发 `POST /command`（`CarPlayCommand`，如 `requestUI`、`forceKeyFrame`）、事件通道连接 / 关闭回调；活动监视与带宽计数；事件 socket 低延迟选项；stream type 130 记录日志后跳过（上游抛错并断开连接）；事件输出队列满时丢弃触控报告；“Audio health” 日志按流加标签；删除 `onPCM` 及不再需要的 `import AVFoundation`（2026-12-08） | 画质选项、保活与掉线检测、诊断 |
 | `MediaSockets.swift` | TCP 监听器可选低延迟 socket 选项（`TCP_NODELAY`、`SO_NET_SERVICE_TYPE`、keepalive）；`canSend` 检查；关闭回调至多触发一次；新增 `MediaByteCounters`、`PeerActivityClock`（`os_unfair_lock`）；事件 socket 设 `IP_TOS 0xC0`；`MediaTiming.onPeerDatagram`（计时包计入活动监视）；`MediaTCPConnection.outputLimit`（输出队列上限） | 事件通道延迟与掉线检测；带宽统计 |
 | `H264Surface.swift` | 同时支持 H.264 与 H.265（按编码解析参数集）；等 IDR 时丢帧、限频请求关键帧并带诊断计数；会话结束后遮罩最后一帧；触摸按协商的画面尺寸缩放，新会话时丢弃旧触摸 | H.265 选项、视频健壮性 |
 | `NativeReceiver.swift` | 删除 `_tds-carkit._tcp` 的 `NetService` 发布（`discoveryService`）、`start(...advertise:)` 参数、`onPCM` 与不再需要的 `import AVFoundation`（2026-12-08）；`_airplay._tcp` 广播与 AirPlay 凭据不变。新增：视频积压上限（取代 3 槽信号量，不再静默丢帧）、H.265 IRAP / 参数集处理、关键帧等待与 `requestUI` / `forceKeyFrame`、控制连接 TCP keepalive、活动监视（手机消失检测）、FLUSH 应答 200、`disableBluetooth` 命令回调、带宽与会话诊断、按“最近送出视频的会话”路由命令与触摸、`PictureRefusal` 所需的会话事实 | 画质选项、手机消失检测、诊断（见 `IOS_ARCHITECTURE.md`） |
-| `ReceiverConfiguration.swift` | 加 `import AppLocalization`；删除 `discoveryType`、`wifiChannel`（2026-12-08）；新增 `maxFPS`、`requestHEVC`；默认名称由 “TDS Car Kit” 改为 “ESPCarKit”（2026-12-10）；`validate()` 去掉两个参数、始终要求本机 IPv4 与 Wi-Fi 名称；错误信息中英文（本机地址错误文案改为 “Enter a valid IPv4 address for this device.”）；`description` / 反射屏蔽 Wi-Fi 密码 | 单一 iPad 接收模式；界面语言；不泄露密码 |
+| `ReceiverConfiguration.swift` | 加 `import AppLocalization`；删除 `discoveryType`、`wifiChannel`（2026-12-08）；新增 `maxFPS`、`requestHEVC`；默认名称由 “TDS Car Kit” 改为 “ESPCarKit”（2026-12-10）；`rightHandDrive` 默认改为 false（左舵）（2026-12-10）；`validate()` 去掉两个参数、始终要求本机 IPv4 与 Wi-Fi 名称；错误信息中英文（本机地址错误文案改为 “Enter a valid IPv4 address for this device.”）；`description` / 反射屏蔽 Wi-Fi 密码 | 单一 iPad 接收模式；界面语言；不泄露密码 |
 | `ReceiverViewController.swift` | 加 `import TDSCarKitCore`；`loadIdentity()` 改用 `IdentityFiles.locate()`（先 Documents 后包内），成功日志附来源，失败提示改为提及 Documents/Identity；`foregrounded()` 在身份未加载时重试；`log(_:module:)` 里的 `NSLog("[TDSCarKit] %@")` 改为 `DiagnosticLog.shared.append(module, message)`（Activity 页数据源，并经 `DeviceLog.write` 以标签 `ESPCK` 写设备日志）。2026-12-08 起只保留 iPad 接收模式：删除模式切换、角色卡片、接收端选择器、`--test-local-transport`、浏览器显示的开关 / 链接与全部 `LocalWebDisplay` 调用、“Bluetooth setup (experimental)” 开关、Wi-Fi 名称检测（`NEHotspotNetwork` / `CLLocationManager`）、隐藏的信道字段、欢迎页按钮与首启弹出。其后大幅重做：Display 页换成 `DevicesViewController`（ESP32 卡片 + iPhone 卡片，Connect / Cancel 调用 `connect(_:)` / `stop()`），底部页签条换成作为子控制器的 `UITabBarController`（Display / Setup / Activity），第一帧入队后进入 `FullscreenSessionViewController`；新增画质选项（Setup 的 “Picture” 组）、Fit to Window（含快速重配）、iPhone 拒绝画面的提示、统计采样、界面语言切换。视频、触控、音频、前后台处理的主体逻辑保留。细节见 `IOS_ARCHITECTURE.md` §9a–§9c | 同模块问题；运行时放入身份文件；稳定的 syslog 标签；产品界面 |
 | `BLEBootstrap.swift`、`SameDeviceProbe.swift`、`CarPlayControlBrowser.swift`、`LocalWebDisplay.swift`、`WelcomeViewController.swift` | removed 2026-12-08: not used by this project; see upstream commit | 实验性蓝牙引导、iPhone 同机 / 发送到 iPad 模式、浏览器显示、欢迎页，iPad 产品路径都不用 |
 | `DirectAccessoryTransport.m`、`DirectAccessoryTransport.h`（曾在 `ios/Sources/LegacyAccessoryTransport/`） | removed 2026-12-08: not used by this project; see upstream commit | 私有 CoreAccessories API，只被 `SameDeviceProbe` 使用 |
@@ -232,7 +258,7 @@ Linux 上被编译掉的测试（没有 macOS 环境，它们只在 iOS 构建�
 **本项目新增**：`ios/Package.swift`、`ios/xtool.yml`、`ios/Info.plist`、`ios/AppIcon.png`、`ios/Resources/`、`scripts/*`、
 `ios/Packages/{ESPBridge,WirelessCarPlay,DeviceModel,AppLocalization}`，以及 `ios/Sources/CarPlayApp/` 里上游没有的文件
 （`ActivityViewController`、`AddPhoneFlow`、`AppLanguageSettings`、`BLEBridgeCarrier`、`BridgeDebugComponents`、
-`BridgeDebugDetailViewControllers`、`BridgeDetailViewController`、`BridgeStatusPresentation`、`CryptoKitAEAD`、
+`BridgeDebugDetailViewControllers`、`BridgeDetailViewController`、`BridgeStatusPresentation`、`BundleVersion`、`CryptoKitAEAD`、
 `CryptoKitKeyAgreement`、`DeviceCardView`、`DeviceLog`、`DevicesViewController`、`DiagnosticLog`、`ESP32BridgeSettings`、
 `ESP32Transport`、`FloatingMenuButton`、`FullscreenSessionViewController`、`Glass`、`IdentityFiles`、`SetupViewController`、
 `SparklineView`、`WirelessBridgeCoordinator`）。

@@ -91,7 +91,7 @@ final class NativeReceiver {
     /// Diagnostics: log a new maximum gap between RTSP requests after RECORD when it exceeds this. Our own choice.
     static let requestGapLogThreshold: TimeInterval = 5
     /// ESPCarKit: access units allowed in flight to main before resyncing: about 1 s at the advertised maxFPS
-    /// (`PictureSettings.receiverBacklogLimit`: 30 at the default 30 fps, the former constant; 60 at 60 fps; set in
+    /// (`PictureSettings.receiverBacklogLimit`: 30 at 30 fps, the former constant; 60 at the default 60 fps; set in
     /// `start`, receiver-queue confined). Showcase never drops frames (source/Showcase.m:5783-5786); beyond this bound
     /// we drop up to (not including) the next IDR and ask for one, never an isolated P-frame. Our own choice of bound.
     private var videoBacklogLimit = PictureSettings.receiverBacklogLimit(maxFPS: 30)

@@ -29,7 +29,7 @@ final class H264Surface: UIView {
     /// decoded size unless the phone sends a different size than negotiated.
     var touchSize: CGSize?
     /// ESPCarKit: frames waiting for the decoder before flushing (`PictureSettings.displayBacklogLimit`: about
-    /// 2 s of video; 60 at 30 fps, the former constant).
+    /// 2 s of video; 60 at 30 fps, the former constant; 120 at the default 60 fps; set at every Connect).
     var backlogLimit = 60
     /// ESPCarKit: the size of the decoded picture (from the current format), for the statistics.
     private(set) var decodedSize: CGSize?

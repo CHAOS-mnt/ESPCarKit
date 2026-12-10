@@ -5,10 +5,12 @@
 // display that the receiver advertises in `/info` (docs/IOS_ARCHITECTURE.md §9b). UIKit-free so the sizing is tested
 // on Linux; ReceiverViewController reads its window's size and calls `PictureSizing.size(longSide:aspect:windowWidth:…)`.
 //
-// The defaults (1280 long side, adaptive, 30 fps, H.264) reproduce the sizing the app used before these options
-// existed (`ReceiverViewController.configureDisplay`) exactly, with the same floating-point steps,
-// whenever the window fills the screen (adaptive follows the app's window instead of the screen, so a
-// resized window on iPadOS 26 gets a picture of its own shape; a full-screen window has the screen's shape).
+// Two fixed values: `standard`, the default a fresh install asks for (1920 long side, adaptive, 60 fps, H.265), and
+// `baseline` (1280 long side, adaptive, 30 fps, H.264), the conservative picture upstream TDS Car Kit always asked for;
+// only a picture beyond the baseline can be blamed when the iPhone sends none (`PictureRefusal.isSuspect`).
+// At 1280 / adaptive the sizing is upstream's `ReceiverViewController.configureDisplay` exactly, with the same
+// floating-point steps, whenever the window fills the screen (adaptive follows the app's window instead of the screen,
+// so a resized window on iPadOS 26 gets a picture of its own shape; a full-screen window has the screen's shape).
 // `PictureSizing.fitToWindow` decides whether the full-screen menu offers "Fit to Window" (a new session for the window's
 // current shape, chosen by the user; nothing reconnects by itself).
 import Foundation
@@ -90,8 +92,13 @@ public struct PictureSettings: Codable, Equatable, Sendable {
         self.codec = codec
     }
 
-    /// What the app did before the options existed.
-    public static let standard = PictureSettings(longSide: 1280, aspect: .adaptive, maxFPS: 30, codec: .h264)
+    /// The default: what a fresh install (nothing stored) asks for, and what the Setup tab marks "(default)". Beyond
+    /// `baseline` in long side, frame rate and codec; H.265 is only requested where this iPad decodes it in hardware
+    /// (otherwise H.264 is used, docs/IOS_ARCHITECTURE.md §9b.4).
+    public static let standard = PictureSettings(longSide: 1920, aspect: .adaptive, maxFPS: 60, codec: .h265)
+    /// The conservative picture (upstream TDS Car Kit's fixed 1280 long side, 30 fps, H.264): the reference for
+    /// "beyond the baseline" (`PictureRefusal.isSuspect`). Not the default.
+    public static let baseline = PictureSettings(longSide: 1280, aspect: .adaptive, maxFPS: 30, codec: .h264)
     /// Long sides offered (multiples of 16, within `PictureSizing`'s limits). 3840 is PlayPort's largest edge. Tiers whose picture does not fit `PictureSizing`'s
     /// 3840 × 2160 box step down until it does (3840 in a 1389 × 970 pt window: 3104 × 2160; 16:9 stays 3840 × 2160).
     public static let longSideOptions = [800, 960, 1280, 1600, 1920, 2240, 2560, 2880, 3840]
@@ -128,11 +135,11 @@ public struct PictureSettings: Codable, Equatable, Sendable {
     // MARK: Frame-count bounds that depend on the frame rate
 
     /// Access units the receiver lets queue for the main thread before it resyncs at the next keyframe: about one
-    /// second of video (30 at 30 fps, the value used before the frame-rate option).
+    /// second of video (30 at 30 fps, upstream's constant; 60 at 60 fps, the default).
     public static func receiverBacklogLimit(maxFPS: Int) -> Int { max(1, maxFPS) }
 
     /// Frames the display surface keeps waiting for the decoder before it flushes and resyncs: about two seconds of
-    /// video (60 at 30 fps, the value used before the frame-rate option).
+    /// video (60 at 30 fps, upstream's constant; 120 at 60 fps, the default).
     public static func displayBacklogLimit(maxFPS: Int) -> Int { 2 * max(1, maxFPS) }
 }
 

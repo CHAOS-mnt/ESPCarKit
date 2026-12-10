@@ -423,8 +423,8 @@ final class PopUpRowView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
-/// Writes the full diagnostic log (session-start captures first, then the rolling buffer) to a temporary file and
-/// returns a share sheet for it.
+/// Writes the full diagnostic log (a header with the app version first, then the session-start captures, then the
+/// rolling buffer) to a temporary file and returns a share sheet for it.
 enum BridgeLogExport {
     static func shareController() throws -> UIActivityViewController {
         let formatter = DateFormatter()

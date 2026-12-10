@@ -4,7 +4,9 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // ESPCarKit: the interface language first, before any interface or text is made (docs/IOS_ARCHITECTURE.md §9c).
+        // ESPCarKit: the app version as the first diagnostic log line (docs/IOS_ARCHITECTURE.md §9), then the interface
+        // language, before any interface or text is made (§9c).
+        DiagnosticLog.shared.append(.app, "ESPCarKit \(BundleVersion.display) launched")
         AppLanguageSettings.applyAtLaunch()
         return true
     }

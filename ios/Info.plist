@@ -5,6 +5,11 @@
   CFBundleIdentifier, CFBundleName, MinimumOSVersion, UIDeviceFamily, UIRequiredDeviceCapabilities...).
   Derived from upstream App/Info.plist; Xcode build-setting substitutions ($(...)) are resolved by hand:
   the scene delegate class is "<Swift module>.<class>", and the module is the SwiftPM target CarPlayApp.
+
+  CFBundleShortVersionString is the release version and is edited here by hand. CFBundleVersion is a placeholder:
+  scripts/build-ios.sh replaces it in the built app with the commit count and adds ESPCarKitCommit (the short
+  commit); outside a git checkout CFBundleVersion stays "0" and ESPCarKitCommit is "unknown".
+  See docs/IOS_DEVELOPMENT.md.
 -->
 <plist version="1.0">
 <dict>
@@ -18,9 +23,9 @@
 	<key>CFBundleDisplayName</key>
 	<string>ESPCarKit</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1</string>
+	<string>0.1.1</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>0</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connects to your ESP32 bridge over Bluetooth.</string>
 	<key>NSBonjourServices</key>

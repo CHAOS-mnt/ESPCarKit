@@ -16,7 +16,8 @@
 // `rememberPinCandidate(_:)` (StartSession sent) copies that bootstrap's capture, and `promotePinCandidate()`
 // (an AirPlay control connection arrived) pins the copy: one pinned capture, replaced by the next pin, so
 // automatic resets and later bootstraps cannot evict the bootstrap that led to AirPlay.
-// `exportText()` writes the pinned capture first, then the rolling captures, then the rolling buffer;
+// `exportText()` starts with a header naming the app version (`BundleVersion`), then writes the pinned capture, then
+// the rolling captures, then the rolling buffer;
 // `writeLatestExport` puts the same text in Documents/Logs/espcarkit-latest.log (USB file sharing; excluded
 // from backup).
 import Foundation
@@ -168,7 +169,7 @@ final class DiagnosticLog {
         mirror(pending)
 
         var out: [String] = []
-        out.append("ESPCarKit diagnostic log, exported \(ISO8601DateFormatter().string(from: Date()))")
+        out.append("ESPCarKit \(BundleVersion.display) diagnostic log, exported \(ISO8601DateFormatter().string(from: Date()))")
         out.append("")
         if let pinnedCapture {
             out.append("######## PINNED SESSION-START CAPTURE (last bootstrap that led to an AirPlay control connection): "
