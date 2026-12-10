@@ -1,0 +1,9 @@
+version: 1
+bundleID: io.github.chaos-mnt.espcarkit
+infoPath: Info.plist
+iconPath: AppIcon.png
+# Interface language (docs/IOS_ARCHITECTURE.md §9c): the permission prompts per language. xtool copies each path to
+# the .app root under its last path component (ESPCarKit.app/en.lproj, ESPCarKit.app/zh-Hans.lproj).
+resources:
+  - Resources/en.lproj
+  - Resources/zh-Hans.lproj

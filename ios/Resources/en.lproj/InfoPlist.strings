@@ -1,0 +1,4 @@
+/* Permission prompts in English (identical to ios/Info.plist). ESPCarKit, docs/IOS_ARCHITECTURE.md §9c. */
+"NSBluetoothAlwaysUsageDescription" = "Connects to your ESP32 bridge over Bluetooth.";
+"NSLocalNetworkUsageDescription" = "Receive CarPlay control and media from your iPhone on this network.";
+"NSMicrophoneUsageDescription" = "Return microphone audio to the iPhone for Siri and calls.";

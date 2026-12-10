@@ -1,0 +1,4 @@
+/* Permission prompts in Simplified Chinese. ESPCarKit, docs/IOS_ARCHITECTURE.md §9c. */
+"NSBluetoothAlwaysUsageDescription" = "通过蓝牙连接你的 ESP32 桥接器。";
+"NSLocalNetworkUsageDescription" = "在此网络上接收来自 iPhone 的 CarPlay 控制信息和媒体。";
+"NSMicrophoneUsageDescription" = "将麦克风音频传回 iPhone，用于 Siri 和通话。";

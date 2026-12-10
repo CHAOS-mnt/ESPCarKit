@@ -1,0 +1,19 @@
+bridge-protocol-vectors.json in this directory is a verbatim SNAPSHOT of the ESP32 firmware repository's
+(ESPCarKit-bridge) Bridge Protocol v1 test vectors (the whole file, byte for byte), taken from that repository's main branch.
+
+Origin:   ESP32 firmware repository ESPCarKit-bridge, tools/tests/vectors.json on branch main
+Format:   ESPCarKit-bridge tools/tests/README.md (main), "vectors.json format (schema_version 1)", incl. the "encryption"
+          section (BRIDGE_PROTOCOL.md §4.6)
+Commit:   f430cb3d1cd569dabf6257d3571e7f1c3f241075 "Session encryption (spec §4.6)", the last commit on main touching the
+          file (main was at d11bc79ffc1f4f7e1c725be98c9936a479121da1 when copied).
+Blob:     4418e1e72e2efe3fb9e3ccdb3fb7766f05af6111 (git rev-parse main:tools/tests/vectors.json)
+SHA-256:  134b48ebd42ad90bdb07e1e91bd050ce778adedbf4246d7d176c3a5747dbae83
+Copied:   2026-12-09
+
+Consumers: VectorTests.swift (schema_version, protocol_version, auth, frames, trailing_bytes, short_bodies,
+invalid_streams, streams), PairingTests.swift ("pairing", "frames"), EncryptionTests.swift ("pairing"),
+EngineCommandTests.swift ("frames"), EncryptionVectorTests.swift ("encryption": key derivation intermediates, every
+frame in both directions through the engine, all "negative" entries; also reads "pairing"). A schema_version other than 1 fails the tests on purpose.
+
+Do not edit this copy by hand. To refresh it, copy the file again from the ESP32 firmware repository (ESPCarKit-bridge),
+update the commit, blob, date and SHA-256 above, and run scripts/test-ios.sh --package ESPBridge.
